@@ -10,7 +10,8 @@ export default defineConfig({
   testMatch: '*.spec.ts',
   fullyParallel: true,
   workers,
-  reporter: 'list',
+  // On GitHub, the result itself names each test that failed and why.
+  reporter: process.env.GITHUB_ACTIONS ? [['list'], ['github']] : 'list',
   outputDir: 'build/test-results',
   use: { baseURL: 'http://127.0.0.1:4196', viewport: { width: 1440, height: 900 } },
   webServer: {
