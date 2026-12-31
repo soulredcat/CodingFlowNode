@@ -1,6 +1,6 @@
 import { ReactFlow, useReactFlow, ReactFlowProvider, useViewport } from '@xyflow/react'
 import { Minus, Plus, Maximize, ArrowRight, Repeat2, Pause, Play } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { locationOf, plural, proof, pathTo, weigh, type SymbolNode, type Relation } from '../../domain/model'
 import type { Folded } from '../../domain/groups'
 import type { MapState } from '../../domain/useMap'
@@ -21,7 +21,7 @@ function Zoom({ flow }: { flow: ReturnType<typeof useFlow> }) {
   const { zoomIn, zoomOut, fitView } = useReactFlow()
   const { zoom } = useViewport()
   return (
-    <div className="zoom" data-far={zoom < 0.55}>
+    <div className="zoom">
       <button title="Zoom out" onClick={() => zoomOut()}>
         <Minus />
       </button>
@@ -40,6 +40,20 @@ function Zoom({ flow }: { flow: ReturnType<typeof useFlow> }) {
       )}
     </div>
   )
+}
+
+// Text on a small map would be too small to read. Below this zoom the cards drop everything but the name,
+// and --read holds the size a name needs to appear 12 pixels tall on screen.
+function Scale() {
+  const { zoom } = useViewport()
+  const read = zoom < 0.65 ? Math.ceil(12 / zoom) : 0
+  const mark = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const graph = mark.current!.closest<HTMLElement>('.graph')!
+    graph.dataset.far = String(read > 0)
+    graph.style.setProperty('--read', read + 'px')
+  }, [read])
+  return <i ref={mark} hidden />
 }
 
 // Keep the whole map and the keyboard position in view after a group opens or folds.
@@ -134,6 +148,7 @@ export function MapCanvas({ m }: { m: MapState }) {
           <Follow grouping={grouping} closed={closed} level={level} />
           {flow.on && <Flow scene={scene} edges={edges} />}
           <Zoom flow={flow} />
+          <Scale />
         </ReactFlowProvider>
         {scene.limited && (
           <button className="limit" onClick={() => m.update({ table: true })}>

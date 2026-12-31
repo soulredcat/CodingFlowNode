@@ -94,6 +94,35 @@
 .card.compact strong {
   font-size: 16px;
 }
+[data-far='true'] .card {
+  display: flex;
+  padding: 0 10px;
+}
+[data-far='true'] .card :is(.route-role, span, .lucide, strong i) {
+  display: none;
+}
+[data-far='true'] .card strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: clamp(17px, var(--read), var(--fit));
+  line-height: 1.15;
+}
+[data-far='true'] .folded .route-role {
+  display: block;
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  height: auto;
+  font-size: 0;
+}
+[data-far='true'] .folded button .lucide {
+  display: block;
+  width: 26px;
+  height: 26px;
+}
 .card .react-flow__handle {
   opacity: 0;
 }

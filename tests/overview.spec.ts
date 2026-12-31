@@ -86,3 +86,38 @@ test('contents without links are listed instead of an empty map', async ({ page 
   await expect(names(page)).toHaveText(['a.rs', 'b.rs', 'idle.rs'])
   await expect(page.getByText('No links between these parts for the current filters.')).toBeVisible()
 })
+
+test('names stay readable on a small map', async ({ page }) => {
+  const names = ['loadPriceHistoryFromArchive()', 'save()', 'std::fs::File::open()']
+  const nodes = Array.from({ length: 30 }, (_, i) => item(names[i] ?? 'step' + i + '()', 'function'))
+  const edges = nodes.slice(1).map((node) => call(nodes[0].id, node.id))
+  await open(page, {
+    version: 1,
+    project: 'wide',
+    nodes: [{ ...nodes[0], tags: ['entry'] }, ...nodes.slice(1)],
+    edges,
+  })
+  const small = page.locator('.card').filter({ hasText: 'save()' })
+  await expect(page.locator('.graph')).toHaveAttribute('data-far', 'true')
+  await expect(small.locator('span')).toBeHidden()
+  const shown = await page.locator('.card strong').evaluateAll((list) =>
+    list.map((name) => {
+      const scale = name.closest('.card')!.getBoundingClientRect().width / 244
+      return {
+        size: parseFloat(getComputedStyle(name).fontSize) * scale,
+        text: (name as HTMLElement).innerText.replace(/\s/g, ''),
+        cut: name.scrollHeight > name.clientHeight + 4 || name.scrollWidth > name.clientWidth + 1,
+      }
+    })
+  )
+  expect(shown).toHaveLength(30)
+  expect(shown.filter(({ cut }) => cut)).toEqual([])
+  expect(shown.find(({ text }) => text === 'File::open()')!.size).toBeGreaterThan(7.5)
+  expect(shown.find(({ text }) => text === 'save()')!.size).toBeGreaterThan(9)
+  expect(shown.map(({ text }) => text)).toContain(names[0])
+
+  for (let i = 0; i < 12 && (await page.locator('.graph').getAttribute('data-far')) === 'true'; i++)
+    await page.getByTitle('Zoom in').click()
+  await expect(small.locator('span')).toBeVisible()
+  await expect(page.locator('.card').filter({ hasText: 'File::open()' })).toHaveText(/std::fs::File::open\(\)/)
+})

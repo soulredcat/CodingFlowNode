@@ -32,6 +32,8 @@ The **focus** is the symbol you are looking at. Callers stand to its left and th
 
 Click a box to make it the focus. In [Trace path and Potential impact](Follow-the-code.md), a click only shows its details, so the result stays on screen.
 
+When a map is small on screen, the boxes only show names, in larger letters. Zoom in to see the role and location again, or hold the pointer over a box to read them in a tooltip.
+
 A **Related** box is connected to something on the map but is not on a route through the focus.
 
 ## Lines

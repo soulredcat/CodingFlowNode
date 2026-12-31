@@ -26,8 +26,8 @@
 .area > button:focus-visible {
   color: var(--text);
 }
-.graph:has(.zoom[data-far='true']) .area > button {
-  font-size: 21px;
+.graph[data-far='true'] .area > button {
+  font-size: min(var(--read), 23px);
 }
 .area > button svg.lucide {
   width: 15px;

@@ -5,6 +5,7 @@ import { locationOf, type SymbolNode } from '../../../domain/model'
 import { titleOf, type Folded } from '../../../domain/groups'
 import type { Route, Tint } from '../../../domain/routes'
 import { Kind } from '../../panels/Tree'
+import { Name } from './Name'
 
 const classes = (...names: unknown[]) => names.filter(Boolean).join(' ')
 
@@ -27,7 +28,9 @@ export function Card({ data }: NodeProps) {
       </div>
       <div>
         <Kind node={symbol} />
-        <strong>{symbol.label}</strong>
+        <Name width={220} height={data.compact ? 58 : 92}>
+          {symbol.label}
+        </Name>
       </div>
       <span>
         {symbol.planned ? 'Planned · ' : ''}
@@ -71,7 +74,9 @@ export function FoldedCard({ data }: NodeProps) {
         </div>
         <div>
           <Kind node={{ ...folded, label: title }} />
-          <strong>{titleOf(folded.names, 3)}</strong>
+          <Name width={176} height={data.compact ? 58 : 92}>
+            {titleOf(folded.names, 3)}
+          </Name>
         </div>
         <span>{folded.symbols.map((n) => n.label).join(', ')}</span>
         <Handle type="source" position={Position.Right} />
