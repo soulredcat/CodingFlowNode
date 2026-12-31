@@ -1,3 +1,4 @@
+mod format;
 mod parallel;
 mod reader;
 mod sandbox;
@@ -40,8 +41,8 @@ fn run() -> Result<()> {
         [one] if one == Path::new("--help") || one == Path::new("-h") => println!("{HELP}"),
         [cmd, path] if cmd == Path::new("read") => reader::serve(path)?,
         [cmd, path] if cmd == Path::new("check") => {
-            storage::audit(path, parallel::cores(), || ())?;
-            println!("{}", storage::metadata(&open(path)?)?);
+            format::audit(path, parallel::cores(), || ())?;
+            println!("{}", format::metadata(&open(path)?)?);
         }
         [cmd, n, e, path] if cmd == Path::new("generate") => {
             let n = n.to_string_lossy().parse::<usize>()?;
@@ -137,7 +138,7 @@ fn open(path: &Path) -> Result<Connection> {
         "PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA mmap_size=0;
         PRAGMA cell_size_check=ON; PRAGMA cache_size=-32768; PRAGMA temp_store=MEMORY;",
     )?;
-    storage::verify(&db)?;
+    format::verify(&db)?;
     ensure!(stamp(path)? == identity, "Map changed during open");
     Ok(db)
 }

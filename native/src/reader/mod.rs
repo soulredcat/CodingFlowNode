@@ -9,7 +9,7 @@ mod structure;
 mod trace;
 mod tree;
 
-use crate::{companions, open, parallel::cores, sandbox, stamp, storage};
+use crate::{companions, format, open, parallel::cores, sandbox, stamp};
 use anyhow::{Result, ensure};
 use serde_json::{Value, json};
 use std::sync::Mutex;
@@ -49,7 +49,7 @@ pub fn serve(path: &Path) -> Result<()> {
     let initial = stamp(path)?;
     sandbox::reader(path)?;
     let mut db = open(path)?;
-    let meta = storage::metadata(&db)?;
+    let meta = format::metadata(&db)?;
     ensure!(initial == stamp(path)?, "Map changed");
     // The first question comes right after this line.
     asking(false);
@@ -63,7 +63,7 @@ pub fn serve(path: &Path) -> Result<()> {
         unsafe {
             libc::nice(15)
         };
-        let passed = storage::audit(&file, cores(), || step_aside(opened)).is_ok()
+        let passed = format::audit(&file, cores(), || step_aside(opened)).is_ok()
             && stamp(&file).is_ok_and(|s| s == initial);
         println!("{}", json!({"audit":passed}));
         if !passed {

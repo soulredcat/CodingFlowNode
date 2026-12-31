@@ -1,8 +1,8 @@
 use super::links::{Clock, wanted};
 use super::overview::members;
 use super::query::{Query, container, get};
+use crate::format::metadata;
 use crate::parallel::{Pool, cores};
-use crate::storage::metadata;
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension};
 use std::collections::{HashMap, HashSet};

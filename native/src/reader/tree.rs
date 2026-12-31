@@ -1,5 +1,5 @@
+use crate::format::metadata;
 use crate::parallel::{amount, cores, map, parts, ranges, spread};
-use crate::storage::metadata;
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Rows, params, params_from_iter};
 use std::collections::HashMap;
