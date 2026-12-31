@@ -77,8 +77,15 @@ function Related({ m, direction, node }: { m: MapState; direction: 'in' | 'out';
       {Array.from(grouped.values()).map(({ node: n, indexes }) => {
         const edges = indexes.map((i) => page.data.edges[i])
         const certainty = proof(edges)
+        const tone =
+          n.id === node.id ? 'rose' : n.type === 'external' ? 'amber' : direction === 'in' ? 'blue' : 'mint'
         return (
-          <button key={n.id} title={locationOf(n)} onClick={() => m.focus(n.id)}>
+          <button
+            key={n.id}
+            title={locationOf(n)}
+            data-tone={m.routes.get(n.id)?.tone ?? tone}
+            onClick={() => m.focus(n.id)}
+          >
             <Kind node={n} />
             <div>
               <b>{n.label}</b>
@@ -133,6 +140,7 @@ export function Inspector({ m }: { m: MapState }) {
             return (
               <button
                 key={id}
+                data-tone={m.routes.get(id)?.tone}
                 className={active === id ? 'chosen' : ''}
                 onClick={() => m.update({ inspect: id }, true)}
               >

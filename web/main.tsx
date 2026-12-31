@@ -7,6 +7,7 @@ import './styles/dialogs.css'
 import './styles/workspace.css'
 import './styles/map.css'
 import './styles/calls.css'
+import './styles/routes.css'
 import App from './ui/shell/App'
 
 createRoot(document.getElementById('root')!).render(<App />)

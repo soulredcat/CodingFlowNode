@@ -17,6 +17,7 @@ function Trail({ steps, jump }: { steps: Step[]; jump: (index: number) => void }
         return (
           <button
             key={node.id}
+            data-tone={node.type === 'external' ? 'amber' : here ? 'violet' : 'blue'}
             aria-current={here ? 'step' : undefined}
             ref={here ? active : undefined}
             onClick={() => jump(index)}
@@ -123,6 +124,7 @@ function CallDialog({ m, root, close }: { m: MapState; root: SymbolNode; close: 
             return (
               <button
                 className="call-next"
+                data-tone={previous !== undefined ? 'rose' : child.type === 'external' ? 'amber' : 'mint'}
                 key={edge.id}
                 onClick={() =>
                   previous === undefined ? setSteps([...steps, { node: child, via: edge }]) : jump(previous)

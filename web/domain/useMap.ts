@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo, useRef } from 'react'
 import { empty, type Answer, type Query, type Source, type Session, type SymbolNode } from './model'
-
+import { routeColors, type ColorMode } from './routes'
 export function usePage(source: Source, query?: Query) {
   const key = JSON.stringify(query)
   const [state, set] = useState({ key: '', data: empty(), busy: false, error: '' })
@@ -118,6 +118,8 @@ export function useMap(session: Session, original: Source) {
       }),
     }
   }, [result.data, mode])
+  const [colorBy, setColorBy] = useState<ColorMode>('role')
+  const routes = useMemo(() => routeColors(graph, view.id, colorBy), [graph, view.id, colorBy])
   const impact = (start: string) =>
     update({
       id: start,
@@ -153,6 +155,9 @@ export function useMap(session: Session, original: Source) {
     symbol,
     result,
     graph,
+    routes,
+    colorBy,
+    setColorBy,
     isPartial,
     overlay,
     setOverlay,

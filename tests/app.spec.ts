@@ -153,3 +153,86 @@ test('call sites remain separate and paginated, escape returns to the map', asyn
   await expect(dialog).toHaveCount(0)
   await expect(page.locator('.symbol h2')).toHaveText('start()')
 })
+
+test('route colors distinguish steps, arrows and the inspected step in both themes', async ({ page }) => {
+  await open(page, map)
+  await page.getByText('Trace path', { exact: true }).click()
+  await page.locator('dialog input').fill('finish')
+  await page.locator('.matches button').filter({ hasText: 'finish()' }).click()
+  await page.locator('.timeline button').nth(1).click()
+  await expect(page.locator('.route-keys button')).toHaveText(['Start', 'Via', 'End'])
+  await expect(page.locator('.card.active')).toHaveAttribute('data-role', 'Via')
+  await expect(page.locator('.react-flow__edge-path')).toHaveCount(2)
+  const colors = () =>
+    page.evaluate(() => {
+      const elements = (selector: string) => Array.from(document.querySelectorAll(selector))
+      return {
+        cards: elements('.card').map((e) => getComputedStyle(e).backgroundColor),
+        titles: elements('.card .route-role').map((e) => getComputedStyle(e).color),
+        steps: elements('.timeline button b').map((e) => getComputedStyle(e).color),
+        lines: elements('.react-flow__edge-path').map((e) => getComputedStyle(e).stroke),
+      }
+    })
+  const dark = await colors()
+  await page.getByTitle('Light theme').click()
+  const light = await colors()
+  expect(light.cards).not.toEqual(dark.cards)
+  for (const theme of [dark, light]) {
+    expect(new Set(theme.cards).size).toBe(3)
+    expect(new Set(theme.titles).size).toBe(3)
+    expect(theme.steps).toEqual(theme.titles)
+    expect(theme.lines).toEqual([theme.titles[0], theme.titles[2]])
+  }
+})
+
+test('file colors group matching paths and preserve distinct paths with the same basename', async ({ page }) => {
+  await open(page, {
+    ...map,
+    nodes: [
+      { ...node('hub'), tags: ['entry'], file: 'a/main.rs' },
+      { ...node('left'), file: 'a/main.rs' },
+      { ...node('right'), file: 'b/main.rs' },
+      { ...node('api'), type: 'external' },
+    ],
+    edges: [link('left', 'hub'), link('hub', 'right'), link('hub', 'api')],
+  })
+  const card = (name: string) => page.locator('.card').filter({ hasText: name + '()' })
+  await expect(card('left')).toHaveAttribute('data-role', 'Incoming')
+  await expect(card('hub')).toHaveAttribute('data-role', 'Focus')
+  await expect(card('right')).toHaveAttribute('data-role', 'Outgoing')
+  await expect(card('api')).toHaveAttribute('data-tone', 'amber')
+  await page.getByLabel('Color by').selectOption('file')
+  const key = page
+    .getByRole('group', { name: 'Map colors' })
+    .getByRole('button', { name: 'a/main.rs', exact: true })
+  await expect(key).toBeVisible()
+  const hub = await card('hub').getAttribute('data-tone')
+  expect(await card('left').getAttribute('data-tone')).toBe(hub)
+  expect(await card('right').getAttribute('data-tone')).not.toBe(hub)
+  await key.click()
+  await expect(key).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.react-flow__node.route-muted')).toHaveCount(2)
+  await key.click()
+  await expect(page.locator('.react-flow__node.route-muted')).toHaveCount(0)
+  await card('right').hover()
+  await expect(page.locator('.react-flow__edge.route-muted')).toHaveCount(2)
+  await page.mouse.move(0, 0)
+  await page.getByLabel('Color by').selectOption('role')
+  await expect(page.locator('.react-flow__edge.route-muted')).toHaveCount(0)
+})
+
+test('cycles and external boundaries stay distinguishable in the map and call tree', async ({ page }) => {
+  await open(page, {
+    ...map,
+    nodes: [{ ...node('entry'), tags: ['entry'] }, node('loop'), { ...node('api'), type: 'external' }],
+    edges: [link('entry', 'loop'), link('loop', 'entry'), link('loop', 'api')],
+  })
+  await expect(page.locator('.card[data-role="Cycle"]')).toHaveAttribute('data-tone', 'rose')
+  await page.getByRole('button', { name: 'Call tree' }).click()
+  await page.locator('.call-next').filter({ hasText: 'loop()' }).click()
+  await expect(page.locator('.call-next').filter({ hasText: 'Cycle to step' })).toHaveAttribute(
+    'data-tone',
+    'rose'
+  )
+  await expect(page.locator('.call-next').filter({ hasText: 'api()' })).toHaveAttribute('data-tone', 'amber')
+})

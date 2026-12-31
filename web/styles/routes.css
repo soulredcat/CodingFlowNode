@@ -1,0 +1,189 @@
+.app {
+  --route-blue: #6fbaff;
+  --route-mint: #46e2b4;
+  --route-violet: #b59bff;
+  --route-amber: #ffc060;
+  --route-rose: #ff8299;
+  --route-slate: #aabbd5;
+  --route-cyan: #58dbee;
+  --route-orange: #ff966b;
+  --route-lime: #b3dc65;
+  --route-pink: #ea8cef;
+}
+.app.light {
+  --route-blue: #155cb1;
+  --route-mint: #00684f;
+  --route-violet: #6240bd;
+  --route-amber: #884a00;
+  --route-rose: #b51c48;
+  --route-slate: #4a5973;
+  --route-cyan: #006477;
+  --route-orange: #a63907;
+  --route-lime: #496300;
+  --route-pink: #94238c;
+}
+[data-tone='blue'] {
+  --tone: var(--route-blue);
+}
+[data-tone='mint'] {
+  --tone: var(--route-mint);
+}
+[data-tone='violet'] {
+  --tone: var(--route-violet);
+}
+[data-tone='amber'] {
+  --tone: var(--route-amber);
+}
+[data-tone='rose'] {
+  --tone: var(--route-rose);
+}
+[data-tone='slate'] {
+  --tone: var(--route-slate);
+}
+[data-tone='cyan'] {
+  --tone: var(--route-cyan);
+}
+[data-tone='orange'] {
+  --tone: var(--route-orange);
+}
+[data-tone='lime'] {
+  --tone: var(--route-lime);
+}
+[data-tone='pink'] {
+  --tone: var(--route-pink);
+}
+
+[data-tone] {
+  --route-fill: color-mix(in srgb, var(--tone) 14%, var(--panel));
+  --route-border: color-mix(in srgb, var(--tone) 72%, var(--panel));
+}
+.route-legend,
+.route-keys,
+.route-legend label {
+  display: flex;
+  align-items: center;
+}
+.route-legend {
+  margin: 0 26px 8px;
+  gap: 13px;
+  min-width: 0;
+}
+.route-legend label {
+  gap: 2px;
+  border: 1px solid var(--outline);
+  border-radius: 8px;
+  padding-left: 9px;
+  background: var(--panel);
+  color: var(--sub);
+}
+.route-legend label svg {
+  width: 15px;
+  height: 15px;
+}
+.route-legend select {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 5px;
+  border: 0;
+  min-height: 30px;
+}
+.route-keys {
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.route-keys button {
+  min-height: 29px;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--sub);
+  flex: none;
+  padding: 5px 8px;
+}
+.route-keys span {
+  max-width: 180px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  direction: rtl;
+  unicode-bidi: plaintext;
+}
+.route-keys button::before,
+.table-area button[data-tone]::before {
+  content: '';
+  display: block;
+  width: 9px;
+  height: 9px;
+  flex: none;
+  background: var(--tone);
+  border-radius: 3px;
+}
+.route-keys button[aria-pressed='true'] {
+  background: var(--route-fill);
+  color: var(--tone);
+  box-shadow: inset 0 0 0 1px var(--route-border);
+}
+.route-muted.react-flow__node {
+  opacity: 0.45;
+}
+.route-muted.react-flow__node:hover {
+  opacity: 1;
+}
+.route-muted.react-flow__edge {
+  opacity: 0.2;
+}
+.react-flow__edge:not(.route-muted):hover .react-flow__edge-path {
+  stroke-width: 4;
+}
+.timeline button[data-tone] > span,
+.call-trail button[data-tone] span {
+  color: var(--tone);
+  background: var(--route-fill);
+  border-color: var(--tone);
+}
+.timeline .chosen[data-tone] > span,
+.call-trail button[aria-current][data-tone] span {
+  color: var(--ink);
+  background: var(--tone);
+}
+.timeline .chosen[data-tone],
+.call-trail button[aria-current][data-tone] {
+  background: var(--route-fill);
+}
+.timeline button[data-tone]::before,
+.call-trail button[data-tone]::after {
+  border-left: 2px solid var(--route-border);
+}
+.timeline button[data-tone] b,
+.related button[data-tone] b,
+.related button[data-tone] svg,
+.table-area button[data-tone] svg,
+.call-trail button[data-tone] b,
+.call-next[data-tone] svg,
+.call-next[data-tone] b {
+  color: var(--tone);
+}
+.call-next[data-tone] {
+  background: color-mix(in srgb, var(--tone) 7%, var(--panel));
+  border-color: color-mix(in srgb, var(--tone) 28%, var(--panel));
+  border-left: 3px solid var(--tone);
+}
+.call-next[data-tone]:hover,
+.call-next[data-tone]:focus-visible {
+  background: var(--route-fill);
+  border-color: var(--tone);
+}
+.call-layout .call-note {
+  color: var(--sub);
+}
+@media (max-width: 760px) {
+  .route-legend {
+    margin-inline: 12px;
+    gap: 5px;
+  }
+}
+@media (forced-colors: active) {
+  .card.active {
+    outline: 3px double Highlight;
+  }
+}
