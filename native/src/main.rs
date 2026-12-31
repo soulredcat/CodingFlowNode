@@ -1,3 +1,4 @@
+mod parallel;
 mod reader;
 mod storage;
 
@@ -27,15 +28,18 @@ fn main() -> std::process::ExitCode {
 }
 
 fn run() -> Result<()> {
+    // SQLite counts its memory behind one lock, which every thread would have to wait for.
+    // SAFETY: nothing has used SQLite yet, and this option takes a single number.
+    let set = unsafe { rusqlite::ffi::sqlite3_config(rusqlite::ffi::SQLITE_CONFIG_MEMSTATUS, 0) };
+    ensure!(set == rusqlite::ffi::SQLITE_OK, "Storage is unavailable");
     let args: Vec<_> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     match args.as_slice() {
         [] => println!("{HELP}"),
         [one] if one == Path::new("--help") || one == Path::new("-h") => println!("{HELP}"),
         [cmd, path] if cmd == Path::new("read") => reader::serve(path)?,
         [cmd, path] if cmd == Path::new("check") => {
-            let mut db = open(path)?;
-            storage::audit(&mut db)?;
-            println!("{}", storage::metadata(&db)?);
+            storage::audit(path, parallel::cores())?;
+            println!("{}", storage::metadata(&open(path)?)?);
         }
         [cmd, n, e, path] if cmd == Path::new("generate") => {
             let n = n.to_string_lossy().parse::<usize>()?;

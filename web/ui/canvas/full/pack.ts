@@ -23,33 +23,38 @@ export const tileHeight = 30
 const letter = 7.9
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
 
-// Drop each block onto the lowest free spot of a strip, starting with the tallest one.
-function strip(blocks: Block[], width: number, gap: number) {
-  let line = [{ x: 0, y: 0, width: width + gap }]
+// Drop each block onto the lowest free spot of a strip, starting with the tallest one. Gives up as soon as the
+// strip gets higher than the limit.
+function strip(blocks: Block[], width: number, gap: number, limit: number) {
+  // The upper edge of everything placed so far: where each step starts and how high it is.
+  const starts = [0, width + gap]
+  const levels = [0, 0]
+  const spots: { x: number; y: number }[] = []
   let [right, bottom] = [0, 0]
-  const spots = blocks.map((block) => {
+  for (const block of blocks) {
     const [wide, high] = [block.width + gap, block.height + gap]
-    let best = { x: 0, y: Infinity }
-    line.forEach((start, i) => {
-      if (start.x + wide > width + gap + 0.01) return
+    let [first, lowest] = [0, Infinity]
+    for (let i = 0; i < levels.length - 1 && starts[i] + wide <= width + gap + 0.01; i++) {
+      // Steps that are not lower than the best spot can be skipped without looking further.
       let y = 0
-      for (let k = i; k < line.length && line[k].x < start.x + wide - 0.01; k++) y = Math.max(y, line[k].y)
-      if (y < best.y) best = { x: start.x, y }
-    })
-    const end = best.x + wide
-    line = line.flatMap((part) => {
-      const stop = part.x + part.width
-      if (stop <= best.x + 0.01 || part.x >= end - 0.01) return [part]
-      const rest = stop > end + 0.01 ? [{ x: end, y: part.y, width: stop - end }] : []
-      return part.x >= best.x - 0.01
-        ? [{ x: part.x, y: best.y + high, width: end - part.x }, ...rest]
-        : [part, ...rest]
-    })
-    line = line.filter((part, i) => !i || part.x > line[i - 1].x + 0.01)
+      for (let k = i; y < lowest && k < levels.length - 1 && starts[k] < starts[i] + wide - 0.01; k++)
+        y = Math.max(y, levels[k])
+      if (y < lowest) [first, lowest] = [i, y]
+    }
+    const x = starts[first]
+    const end = x + wide
+    let last = first
+    while (last < levels.length - 1 && starts[last + 1] <= end + 0.01) last++
+    const top = lowest + high
+    // The block covers the steps below it, and the last one may stick out on the right.
+    const rest = last < levels.length - 1
+    starts.splice(first, last - first + (rest ? 1 : 0), ...(rest ? [x, end] : [x]))
+    levels.splice(first, last - first + (rest ? 1 : 0), ...(rest ? [top, levels[last]] : [top]))
+    spots.push({ x, y: lowest })
     right = Math.max(right, end - gap)
-    bottom = Math.max(bottom, best.y + block.height)
-    return best
-  })
+    bottom = Math.max(bottom, lowest + block.height)
+    if (bottom >= limit) return
+  }
   return { spots, width: right, height: bottom }
 }
 
@@ -63,7 +68,8 @@ function pack(blocks: Block[], ratio: number, gap: number) {
   let best: ReturnType<typeof strip> | undefined
   let score = Infinity
   for (const factor of blocks.length === 1 ? [1] : factors) {
-    const attempt = strip(order, Math.max(widest, ideal * factor), gap)
+    const attempt = strip(order, Math.max(widest, ideal * factor), gap, score)
+    if (!attempt) continue
     const side = Math.max(attempt.width / ratio, attempt.height)
     if (side >= score) continue
     score = side

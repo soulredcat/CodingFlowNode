@@ -11,7 +11,7 @@ See how the parts of a codebase connect. CodingFlowNode opens a map of your code
 - **See the direction.** Beads run along every line from the caller to the symbol it calls. You can pause them.
 - **Group the parts.** Give code a group such as `engine` or `db`, with subgroups as deep as you need. Each group has its own color and folds into a single box.
 - **Work offline.** The app only reads the map file. It does not need the source code, a server or a network connection.
-- **Open large projects.** A `.cfn` map is one portable file. A synthetic map with one million symbols and ten million links has been opened locally.
+- **Open large projects.** A `.cfn` map is one portable file. A synthetic map with one million symbols and ten million links has been opened locally. Packing, checking and reading use every processor core.
 
 CodingFlowNode does not analyze source code itself. A script, an indexer or a coding agent writes the map, and [Create a map](wiki/Create-a-map.md) explains the format.
 

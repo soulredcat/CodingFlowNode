@@ -1,19 +1,26 @@
 mod full;
+mod links;
 mod overview;
 mod query;
+mod tree;
 
-use crate::{companions, open, stamp, storage};
+use crate::{companions, open, parallel::cores, stamp, storage};
 use anyhow::{Result, ensure};
 use serde_json::{Value, json};
-use std::sync::{
-    Arc,
-    atomic::{AtomicU64, Ordering},
-};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::{
     io::{self, BufRead, Read},
     path::Path,
     time::{Duration, Instant},
 };
+
+// The query in progress and the last one the app no longer needs. Threads that share a query check both.
+static CURRENT: AtomicU64 = AtomicU64::new(0);
+static CANCELLED: AtomicU64 = AtomicU64::new(0);
+fn cancelled() -> bool {
+    let seq = CURRENT.load(Ordering::Acquire);
+    seq > 0 && CANCELLED.load(Ordering::Acquire) == seq
+}
 
 #[cfg(target_os = "linux")]
 fn isolate(path: &Path) -> Result<()> {
@@ -28,6 +35,12 @@ fn isolate(path: &Path) -> Result<()> {
         .add_rule(PathBeneath::new(PathFd::new(path)?, AccessFs::ReadFile))?
         .restrict_self()?;
     ensure!(access.ruleset == RulesetStatus::FullyEnforced, "Reader requires Linux Landlock ABI 4");
+    // Every thread would otherwise reserve its own large block of addresses.
+    #[cfg(target_env = "gnu")]
+    // SAFETY: mallopt only changes a setting of the allocator.
+    unsafe {
+        libc::mallopt(libc::M_ARENA_MAX, 4)
+    };
     let limit = libc::rlimit { rlim_cur: 1024 * 1024 * 1024, rlim_max: 1024 * 1024 * 1024 };
     // SAFETY: setrlimit reads a valid, initialized limit for this child only.
     ensure!(unsafe { libc::setrlimit(libc::RLIMIT_AS, &limit) } == 0, "Reader memory limit unavailable");
@@ -44,19 +57,22 @@ pub fn serve(path: &Path) -> Result<()> {
     isolate(path)?;
     let mut db = open(path)?;
     let meta = storage::metadata(&db)?;
-    let mut audit_db = open(path)?;
     ensure!(initial == stamp(path)?, "Map changed");
     println!("{}", json!({"meta":meta}));
     let file = path.to_owned();
+    // Check the file in the background on every core. Queries go first.
     std::thread::spawn(move || {
-        let passed = storage::audit(&mut audit_db).is_ok() && stamp(&file).is_ok_and(|s| s == initial);
+        #[cfg(target_os = "linux")]
+        // SAFETY: nice only lowers the priority of this thread and of those it starts.
+        unsafe {
+            libc::nice(15)
+        };
+        let passed = storage::audit(&file, cores()).is_ok() && stamp(&file).is_ok_and(|s| s == initial);
         println!("{}", json!({"audit":passed}));
         if !passed {
             std::process::exit(2)
         }
     });
-    let cancelled = Arc::new(AtomicU64::new(0));
-    let interrupt = cancelled.clone();
     let (send, recv) = std::sync::mpsc::sync_channel(32);
     std::thread::spawn(move || {
         let mut input = io::stdin().lock();
@@ -68,7 +84,7 @@ pub fn serve(path: &Path) -> Result<()> {
             }
             let Ok(request) = serde_json::from_str::<Value>(&line) else { break };
             if let Some(seq) = request["cancel"].as_u64() {
-                interrupt.store(seq, Ordering::Release);
+                CANCELLED.store(seq, Ordering::Release);
             } else if send.try_send(request).is_err() {
                 break;
             }
@@ -77,14 +93,9 @@ pub fn serve(path: &Path) -> Result<()> {
     let active = stamp(path)?;
     for request in recv {
         let seq = request["seq"].as_u64().unwrap_or(0);
-        let flag = cancelled.clone();
+        CURRENT.store(seq, Ordering::Release);
         let start = Instant::now();
-        db.progress_handler(
-            2000,
-            Some(move || {
-                start.elapsed() > Duration::from_secs(4) || (seq > 0 && flag.load(Ordering::Acquire) == seq)
-            }),
-        )?;
+        db.progress_handler(2000, Some(move || start.elapsed() > Duration::from_secs(4) || cancelled()))?;
         ensure!(active == stamp(path)?, "Map changed");
         companions(path)?;
         let result = serde_json::from_value(request["query"].clone())

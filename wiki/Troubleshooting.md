@@ -8,6 +8,8 @@
 | Use cfn-pack and the desktop reader for this map | The map is too large for the browser. [Convert it](Create-a-map.md#turn-it-into-a-desktop-map). |
 | Choose a version 1 map with a project, nodes and edges | A required part is missing. Compare the file with [the example](Create-a-map.md#a-complete-example). |
 | Invalid or duplicate symbol ID, name or type | Two nodes share an `id`, or one lacks `id`, `label` or `type`. |
+| Entry 12 of nodes: Invalid label | `cfn-pack` stopped at the 12th item of `nodes`. Correct the field it names. |
+| Duplicate symbol ID | Two nodes share the `id` that follows the message. |
 | Invalid group path | A part of `group` is empty, as in `engine//cache`. |
 | The folder hierarchy contains a cycle | A `parent` chain leads back to itself. |
 | Reader requires Linux Landlock ABI 4 | Use kernel 6.7 or newer with Landlock enabled. |
@@ -23,6 +25,8 @@
 **The map is too busy.** Fold the groups, choose 1 step or switch to **Table**. The map draws at most 40 boxes and 80 lines. The [full map](Read-the-map.md#full-map) shows up to 3,000 symbols at once.
 
 **The lines do not move.** Press the play button next to the zoom controls. If there is no such button, your system asks apps for reduced motion.
+
+**Opening a large map uses the whole processor for a moment.** The app checks the file and reads it with every core, so the map appears sooner. Your first view does not wait for the check.
 
 **The app uses the processor while I only look at a map.** The moving beads need a little power all the time. Pause them next to the zoom controls.
 

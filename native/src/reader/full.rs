@@ -1,34 +1,18 @@
+use super::links::{Bundles, Clock, bundle, proof};
 use super::query::{Answer, Query, get};
+use super::tree::{self, NONE, Tree};
 use anyhow::Result;
-use rusqlite::{Connection, Row, params};
+use rusqlite::Connection;
 use serde_json::{Value, json};
-use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
-const READ: usize = 200_000;
 const SYMBOLS: usize = 3000;
 const LINKS: usize = 8000;
 // Together with the links this stays below the limit of one response.
 const BYTES: usize = 280_000;
-const KINDS: usize = 8000;
-const BUDGET: Duration = Duration::from_millis(1800);
+const BUDGET: Duration = Duration::from_millis(2800);
 
-// Every symbol below the start, from the outside in. Outer levels come first when a map is too large.
-fn everything(db: &Connection, q: &Query) -> Result<Vec<(String, Option<String>)>> {
-    let mut query = db.prepare_cached(
-        "WITH RECURSIVE inside(id, parent, depth) AS (
-            SELECT id, NULL, 0 FROM nodes WHERE parent IS nullif(?2,'') AND planned<=?1
-            UNION ALL
-            SELECT n.id, i.id, i.depth+1 FROM inside i CROSS JOIN nodes n INDEXED BY children ON n.parent=i.id
-            WHERE n.planned<=?1 ORDER BY 3, 1)
-        SELECT id, parent FROM inside LIMIT ?3",
-    )?;
-    let rows =
-        query.query_map(params![q.planned, q.id, READ as i64 + 1], |row| Ok((row.get(0)?, row.get(1)?)))?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-fn tile(item: &Value, parent: &Option<String>) -> Value {
+fn tile(item: &Value, parent: Option<&str>) -> Value {
     let mut slim = json!({"id":item["id"],"label":item["label"],"type":item["type"],"parent":parent});
     if !item["group"].is_null() {
         slim["group"] = item["group"].clone();
@@ -39,164 +23,79 @@ fn tile(item: &Value, parent: &Option<String>) -> Value {
     slim
 }
 
-// Links between the same two shown symbols, counted by how certain they are.
-#[derive(Default)]
-struct Bundles {
-    found: HashMap<(usize, usize, usize), [usize; 3]>,
-    kinds: HashMap<String, usize>,
-    bytes: usize,
-    dropped: bool,
-}
-
-impl Bundles {
-    // The first columns of the row are the kind, the target and the evidence.
-    fn add(&mut self, q: &Query, place: &HashMap<&str, usize>, from: usize, row: &Row) -> Result<()> {
-        let (kind, proof) = (row.get_ref(0)?.as_str()?, row.get_ref(2)?.as_str()?);
-        if (!q.kinds.is_empty() && !q.kinds.iter().any(|k| k == kind)) || (q.exact && proof != "exact") {
-            return Ok(());
-        }
-        let Some(&to) = place.get(row.get_ref(1)?.as_str()?).filter(|&&to| to != from) else {
-            return Ok(());
-        };
-        if !self.kinds.contains_key(kind) {
-            if self.bytes + kind.len() > KINDS {
-                self.dropped = true;
-                return Ok(());
-            }
-            self.bytes += kind.len();
-            self.kinds.insert(kind.to_owned(), self.kinds.len());
-        }
-        let bundle = self.found.entry((from, to, self.kinds[kind])).or_default();
-        bundle[match proof {
-            "exact" => 0,
-            "inferred" => 1,
-            _ => 2,
-        }] += 1;
-        Ok(())
-    }
-}
-
-// Symbols below the start, without loading them. Only needed for projects beyond the read limit.
-fn size(db: &Connection, q: &Query) -> Result<usize> {
-    let count: i64 = if q.id.is_empty() {
-        db.query_row("SELECT count(*) FROM nodes WHERE planned<=?1", [q.planned], |row| row.get(0))?
-    } else {
-        db.query_row(
-            "WITH RECURSIVE inside(id) AS (
-                SELECT id FROM nodes WHERE parent=?2 AND planned<=?1
-                UNION ALL
-                SELECT n.id FROM inside i CROSS JOIN nodes n INDEXED BY children ON n.parent=i.id
-                WHERE n.planned<=?1)
-            SELECT count(*) FROM inside",
-            params![q.planned, q.id],
-            |row| row.get(0),
-        )?
+// Choose the outermost symbols. Those that hold others come first, because they form the areas of the map.
+fn choose(tree: &Tree, holds: bool, places: &[u32], most: usize) -> Vec<u32> {
+    let key = |&at: &u32| (tree.depths[at as usize], tree.ids[at as usize]);
+    let fits = |&at: &u32| {
+        let parent = tree.parents[at as usize];
+        tree.holds[at as usize] == holds && (holds || parent == NONE || places[parent as usize] != NONE)
     };
-    Ok(count as usize)
+    let mut found: Vec<u32> = tree.order.iter().copied().filter(fits).collect();
+    if found.len() > most {
+        found.select_nth_unstable_by(most, |a, b| key(a).cmp(&key(b)));
+        found.truncate(most);
+    }
+    found.sort_unstable_by(|a, b| key(a).cmp(&key(b)));
+    found
 }
 
 // The whole project, or everything inside one symbol, with every link between the shown symbols. Symbols that
 // do not fit are counted on the symbol around them, which also takes over their links.
 pub fn full(db: &Connection, q: &Query) -> Result<Answer> {
-    let start = Instant::now();
+    let clock = Clock(Instant::now() + BUDGET);
     if !q.id.is_empty() {
         get(db, &q.id, q.planned)?;
     }
-    let mut all = everything(db, q)?;
-    let mut a = Answer { partial: all.len() > READ, ..Answer::default() };
-    all.truncate(READ);
-    let holders: HashSet<&str> = all.iter().filter_map(|(_, parent)| parent.as_deref()).collect();
-    let mut place: HashMap<&str, usize> = HashMap::new();
-    let mut shown = vec![];
+    let symbols = tree::load(db, &q.id, q.planned)?;
+    let tree = Tree::new(&symbols);
+    let mut a = Answer { partial: symbols.missing > 0, ..Answer::default() };
+    // Where each symbol appears: its own tile, or that of the shown symbol around it.
+    let mut places = vec![NONE; tree.ids.len()];
     let mut bytes = 0;
     for holds in [true, false] {
-        for (id, parent) in all.iter().filter(|(id, _)| holders.contains(id.as_str()) == holds) {
-            if shown.len() == SYMBOLS || bytes > BYTES {
+        for at in choose(&tree, holds, &places, SYMBOLS - a.nodes.len()) {
+            if bytes > BYTES {
                 break;
             }
-            if parent.as_deref().is_some_and(|parent| !place.contains_key(parent)) {
+            let parent = tree.parents[at as usize];
+            if parent != NONE && places[parent as usize] == NONE {
                 continue;
             }
-            let item = tile(&get(db, id, q.planned)?, parent);
+            let parent = (parent != NONE).then(|| tree.ids[parent as usize]);
+            let item = tile(&get(db, tree.ids[at as usize], q.planned)?, parent);
             bytes += item.to_string().len();
-            place.insert(id, shown.len());
-            shown.push(item);
+            places[at as usize] = a.nodes.len() as u32;
+            a.nodes.push(item);
         }
         if holds {
-            a.holders = Some(shown.len());
+            a.holders = Some(a.nodes.len());
         }
     }
-    // Parents come before their contents, so each hidden symbol can use the place of its parent.
-    for (id, parent) in &all {
-        if place.contains_key(id.as_str()) {
+    for &at in &tree.order {
+        if places[at as usize] != NONE {
             continue;
         }
-        let around = parent.as_deref().and_then(|parent| place.get(parent).copied());
-        *a.hidden.entry(around.map_or(String::new(), |at| at.to_string())).or_default() += 1;
-        if let Some(at) = around {
-            place.insert(id, at);
-        }
+        let parent = tree.parents[at as usize];
+        let around = if parent == NONE { NONE } else { places[parent as usize] };
+        let name = if around == NONE { String::new() } else { around.to_string() };
+        *a.hidden.entry(name).or_default() += 1;
+        places[at as usize] = around;
+    }
+    if symbols.missing > 0 {
+        *a.hidden.entry(String::new()).or_default() += symbols.missing;
     }
 
-    if a.partial {
-        *a.hidden.entry(String::new()).or_default() += size(db, q)?.saturating_sub(READ);
-    }
-
-    let mut bundles = Bundles::default();
-    let late = || start.elapsed() > BUDGET;
-    if q.id.is_empty() {
-        // One pass over all links is much faster than asking for the links of every symbol.
-        let mut links = db.prepare_cached("SELECT kind, dst, proof, src FROM edges")?;
-        let mut rows = links.query([])?;
-        let mut i = 0;
-        while let Some(row) = rows.next()? {
-            if i % 4096 == 0 && late() {
-                a.partial = true;
-                break;
-            }
-            i += 1;
-            if let Some(&from) = place.get(row.get_ref(3)?.as_str()?) {
-                bundles.add(q, &place, from, row)?;
-            }
-        }
-    } else {
-        let mut links =
-            db.prepare_cached("SELECT kind, dst, proof FROM edges INDEXED BY outgoing WHERE src=?1")?;
-        for (i, (id, _)) in all.iter().enumerate() {
-            if i % 256 == 0 && late() {
-                a.partial = true;
-                break;
-            }
-            let Some(&from) = place.get(id.as_str()) else { continue };
-            let mut rows = links.query([id])?;
-            while let Some(row) = rows.next()? {
-                bundles.add(q, &place, from, row)?;
-            }
-        }
-    }
-    let Bundles { found, kinds, dropped, .. } = bundles;
-    a.partial |= dropped;
-    let mut order: Vec<_> = found.into_iter().collect();
-    order.sort_by_key(|(ends, count)| (std::cmp::Reverse(count.iter().sum::<usize>()), *ends));
-    a.partial |= order.len() > LINKS;
-    order.truncate(LINKS);
+    // One pass over all links is much faster than asking for the links of every symbol.
+    let sources: Option<Vec<&str>> =
+        (!q.id.is_empty()).then(|| tree.order.iter().map(|&at| tree.ids[at as usize]).collect());
+    let Bundles { list, kinds, partial } =
+        bundle(db, q, &clock, (&tree.known, &places), sources.as_deref(), LINKS)?;
+    a.partial |= partial;
     // Numbers stand for the shown symbols and the kinds, because full IDs would not fit into one response.
-    a.links = order
-        .into_iter()
-        .map(|((from, to, kind), [exact, inferred, other])| {
-            let proof = if inferred > 0 {
-                1
-            } else if other > 0 {
-                2
-            } else {
-                0
-            };
-            [from, to, kind, proof, exact + inferred + other]
-        })
+    a.links = list
+        .iter()
+        .map(|b| [b.from as usize, b.to as usize, b.kind as usize, proof(&b.counts), b.count()])
         .collect();
-    let mut names: Vec<_> = kinds.into_iter().collect();
-    names.sort_by_key(|(_, at)| *at);
-    a.kinds = names.into_iter().map(|(name, _)| name).collect();
-    a.nodes = shown;
+    a.kinds = kinds;
     Ok(a)
 }

@@ -1,5 +1,10 @@
+mod audit;
 pub mod import;
 pub mod scip;
+
+pub use audit::audit;
+
+use crate::parallel::cores;
 use anyhow::{Result, ensure};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
@@ -70,48 +75,6 @@ pub fn metadata(db: &Connection) -> Result<Value> {
     Ok(serde_json::from_str(&text)?)
 }
 
-pub fn audit(db: &mut Connection) -> Result<()> {
-    let meta = metadata(db)?;
-    let check: String = db.query_row("PRAGMA integrity_check(1)", [], |r| r.get(0))?;
-    ensure!(check == "ok", "Index integrity check failed");
-    ensure!(!db.prepare("PRAGMA foreign_key_check")?.exists([])?, "Broken references");
-    let count = |sql: &str| -> Result<i64> { Ok(db.query_row(sql, [], |r| r.get(0))?) };
-    ensure!(count("SELECT count(*) FROM meta")? == 1, "Duplicate metadata");
-    ensure!(
-        count("SELECT count(*) FROM nodes")? == meta["nodes"].as_i64().unwrap_or(i64::MAX)
-            && count("SELECT count(*) FROM edges")? == meta["edges"].as_i64().unwrap_or(i64::MAX),
-        "Count mismatch"
-    );
-    ensure!(
-        count("SELECT count(*) FROM nodes WHERE planned=1")? == meta["planned"],
-        "Planned count mismatch"
-    );
-    ensure!(
-        count(
-            "WITH RECURSIVE tree(id) AS (
-        SELECT id FROM nodes WHERE parent IS NULL UNION ALL
-        SELECT n.id FROM nodes n JOIN tree ON n.parent=tree.id)
-        SELECT count(*) FROM tree"
-        )? == meta["nodes"],
-        "Cyclic hierarchy"
-    );
-    ensure!(
-        !db.prepare(
-            "SELECT 1 FROM nodes n LEFT JOIN nodes p ON p.id=n.parent
-        WHERE n.id='' OR n.label='' OR n.kind='' OR n.planned NOT IN (0,1)
-        OR n.entry NOT IN (0,1) OR n.planned<p.planned OR NOT json_valid(n.data) OR json_type(n.data)!='object' OR length(n.data)>32768 LIMIT 1"
-        )?
-        .exists([])?,
-        "Invalid node data"
-    );
-    ensure!(
-        !db.prepare("SELECT 1 FROM edges WHERE kind='' OR proof NOT IN ('','exact','inferred') LIMIT 1")?
-            .exists([])?,
-        "Invalid edge data"
-    );
-    Ok(())
-}
-
 pub fn publish(path: &Path, load: impl FnOnce(&Connection) -> Result<Value>) -> Result<()> {
     ensure!(!path.try_exists()?, "Output already exists. Pick a new name.");
     crate::companions(path)?;
@@ -125,6 +88,8 @@ pub fn publish(path: &Path, load: impl FnOnce(&Connection) -> Result<Value>) -> 
     let tx = db.transaction()?;
     tx.execute_batch(TABLES)?;
     let mut info = load(&tx)?;
+    // Sort the indexes on every core. SQLite itself uses eight at most.
+    tx.execute_batch(&format!("PRAGMA threads={}", cores()))?;
     tx.execute_batch(INDEXES)?;
     let missing = tx.execute(
         "UPDATE nodes SET parent=NULL WHERE parent IS NOT NULL
@@ -137,18 +102,27 @@ pub fn publish(path: &Path, load: impl FnOnce(&Connection) -> Result<Value>) -> 
         SELECT n.id FROM nodes n JOIN tree ON n.parent=tree.id)
         UPDATE nodes SET planned=1 WHERE id IN tree;",
     )?;
-    let mut dropped = 0;
-    let mut kinds = tx.prepare(
-        "SELECT DISTINCT kind FROM edges WHERE
-        NOT EXISTS(SELECT 1 FROM nodes n WHERE n.id=src) OR NOT EXISTS(SELECT 1 FROM nodes n WHERE n.id=dst)",
-    )?;
-    for row in kinds.query_map([], |r| r.get::<_, String>(0))? {
-        let kind = row?;
-        info["coverage"][&kind] = json!("partial");
-        dropped+=tx.execute("DELETE FROM edges WHERE kind=? AND
-            (NOT EXISTS(SELECT 1 FROM nodes n WHERE n.id=src) OR NOT EXISTS(SELECT 1 FROM nodes n WHERE n.id=dst))",[kind])?;
+    // Look up every symbol once instead of once for each link.
+    tx.execute_batch("CREATE TEMP TABLE lost(id TEXT PRIMARY KEY) WITHOUT ROWID")?;
+    let mut lost = 0;
+    for (end, index) in [("src", "outgoing"), ("dst", "incoming")] {
+        lost += tx.execute(
+            &format!(
+                "INSERT OR IGNORE INTO lost SELECT id FROM (SELECT DISTINCT {end} AS id FROM edges INDEXED BY {index}) e
+                WHERE NOT EXISTS(SELECT 1 FROM nodes n WHERE n.id=e.id)"
+            ),
+            [],
+        )?;
     }
-    drop(kinds);
+    let mut dropped = 0;
+    if lost > 0 {
+        let broken = "(src IN (SELECT id FROM lost) OR dst IN (SELECT id FROM lost))";
+        let mut kinds = tx.prepare(&format!("SELECT DISTINCT kind FROM edges WHERE {broken}"))?;
+        for kind in kinds.query_map([], |r| r.get::<_, String>(0))? {
+            info["coverage"][&kind?] = json!("partial");
+        }
+        dropped = tx.execute(&format!("DELETE FROM edges WHERE {broken}"), [])?;
+    }
     for (key, sql) in [
         ("nodes", "SELECT count(*) FROM nodes"),
         ("edges", "SELECT count(*) FROM edges"),
@@ -169,9 +143,7 @@ pub fn publish(path: &Path, load: impl FnOnce(&Connection) -> Result<Value>) -> 
     tx.execute("INSERT INTO meta VALUES(?)", [info.to_string()])?;
     tx.commit()?;
     db.close().map_err(|(_, e)| e)?;
-    let mut check = crate::open(temp.path())?;
-    audit(&mut check)?;
-    drop(check);
+    audit(temp.path(), cores())?;
     temp.as_file().sync_all()?;
     crate::companions(path)?;
     temp.persist_noclobber(path)?;

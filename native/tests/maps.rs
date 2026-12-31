@@ -1,24 +1,12 @@
+mod common;
+#[cfg(target_os = "linux")]
+use common::read;
+use common::{build, tool};
 use rusqlite::Connection;
 use serde_json::{Value, json};
-use std::{
-    fs,
-    io::Write,
-    path::Path,
-    process::{Command, Stdio},
-};
+use std::fs;
 use tempfile::tempdir;
 
-fn tool() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_cfn-pack"))
-}
-fn build(dir: &Path, data: Value) -> std::path::PathBuf {
-    let input = dir.join("input.json");
-    fs::write(&input, data.to_string()).unwrap();
-    let output = dir.join("portable.cfn");
-    let result = tool().arg(input).arg(&output).output().unwrap();
-    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
-    output
-}
 fn fixture() -> Value {
     json!({"version":1,"project":"test","coverage":{"calls":"full"},
         "nodes":[{"id":"a","type":"function","label":"entry","tags":["entry"]},
@@ -30,21 +18,6 @@ fn fixture() -> Value {
                  {"type":"calls","from":"b","to":"c","evidence":"exact"},
                  {"type":"calls","from":"c","to":"b","evidence":"exact"}]})
 }
-#[cfg(target_os = "linux")]
-fn read(path: &Path, query: Value) -> Value {
-    let mut p = tool().arg("read").arg(path).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
-    writeln!(p.stdin.take().unwrap(), "{}", json!({"seq":1,"query":query})).unwrap();
-    let result = p.wait_with_output().unwrap();
-    assert!(result.status.success());
-    String::from_utf8(result.stdout)
-        .unwrap()
-        .lines()
-        .map(|l| serde_json::from_str::<Value>(l).unwrap())
-        .find(|v| v["seq"] == 1)
-        .unwrap()["result"]
-        .clone()
-}
-
 #[test]
 fn portable_snapshot_survives_rename_and_refuses_overwrite() {
     let temp = tempdir().unwrap();
