@@ -35,7 +35,7 @@ const tool = (name, description, properties = {}, required = [], reads = false) 
 export const tools = [
   tool(
     'project_start',
-    'Start here in every session and after you lost your context. Announces you and returns the next step, goals, limits, rules, phases, open problems, tasks that are ready, what changed since you were here and what the last sessions left for you.',
+    'Start here in every session and after you lost your context. Announces you and returns what you may do, have to ask about and must never do, the next step, goals, limits, rules, phases, open problems, tasks that are ready, what changed since you were here and what the last sessions left for you.',
     { role: line, doing: line }
   ),
   tool(
@@ -62,7 +62,7 @@ export const tools = [
   ),
   tool(
     'project_save',
-    'Add an entry, or change fields of the one with this id. null clears a field. To write a whole plan at once, pass entries: [{part, id, fields, before}] instead. They may name each other by the ids you choose, and either all are saved or none. You can add rules, gates, limits and architecture, but only the owner changes them. Save an entry in proposals for that. The part project holds name and summary, a few sentences about what the project is. Parts and fields:\n' +
+    'Add an entry, or change fields of the one with this id. null clears a field. To write a whole plan at once, pass entries: [{part, id, fields, before}] instead. They may name each other by the ids you choose, and either all are saved or none. You can add rules, gates, limits and architecture, but only the owner changes them. Save an entry in proposals for that. A rule of the level may waits until the owner confirms it. The part project holds name and summary, a few sentences about what the project is. Parts and fields:\n' +
       Object.entries(sections)
         .filter(([name]) => !['agents', 'sessions', 'discussions'].includes(name))
         .map(describe)

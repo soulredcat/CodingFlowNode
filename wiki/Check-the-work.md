@@ -60,7 +60,7 @@ This runs whatever the gate names in `check`. If you allow agents to use `--chec
 
 ## What only you decide
 
-Agents may add rules, gates, limits and boundaries. They cannot change or remove them. The same goes for the words of your requests, the criteria of your goals, and for moving work out of a gate that has not passed. Instead, they save a **proposal** and go on with other work.
+Agents may add rules, gates, limits and boundaries. They cannot change or remove them, and a rule that [allows something](Limits-for-agents.md#rules-of-your-project) only counts after your yes. The same goes for the words of your requests, the criteria of your goals, and for moving work out of a gate that has not passed. Instead, they save a **proposal** and go on with other work.
 
 Decide in your own terminal:
 
@@ -68,7 +68,7 @@ Decide in your own terminal:
 node /opt/CodingFlowNode/resources/bin/cfn-mcp /path/to/shop.project.json --review
 ```
 
-It shows one thing after another: proposals with the old and the new words, entries that were changed by hand or come from a version before this check, and gates that wait for your word. Answer with `y` or `n`, or press Enter to decide later. **Connect agents** shows this line for your project.
+It shows one thing after another: proposals with the old and the new words, tasks that ask to work in a limited area, permissions, entries that were changed by hand or come from a version before this check, and gates that wait for your word. Answer with `y` or `n`, or press Enter to decide later. **Connect agents** shows this line for your project.
 
 ## What this cannot do
 

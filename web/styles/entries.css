@@ -313,3 +313,50 @@
   width: 1.1em;
   height: 1.1em;
 }
+.charter {
+  margin-bottom: 18px;
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.charter h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+}
+.charter p {
+  margin: 4px 0 13px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.charter > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 13px 22px;
+}
+.charter h3 {
+  margin-bottom: 7px;
+  color: var(--tone);
+}
+.charter ul {
+  margin: 0;
+  padding: 0;
+}
+.charter li {
+  display: flex;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 13px;
+  list-style: none;
+}
+.charter li svg.lucide {
+  flex: none;
+  width: 14px;
+  margin-top: 1px;
+  color: var(--tone);
+}
+.meaning {
+  margin-bottom: 14px;
+  font-size: 13px;
+}

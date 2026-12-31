@@ -150,7 +150,7 @@ export function open(path, name, readMap, command = 'cfn-mcp') {
       const { task, ...rest } = await about(claimed.project, taskIn(claimed.project, claimed.id))
       return {
         claimed: task,
-        next: 'Work within what follows. Report steps, evidence and notes with task_report.',
+        next: 'Work within what follows and within the fixed rules of project_start. Report steps, evidence and notes with task_report.',
         ...rest,
       }
     },

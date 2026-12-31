@@ -1,3 +1,5 @@
+import { byStrictness, isBound, isGranted } from './bounds.mjs'
+import { charter } from './charter.mjs'
 import { nameOf, sections } from './schema.mjs'
 import { around, goalOf, treeOf } from './tree.mjs'
 import { currentPhase, gapsOf, nextStep } from './direction.mjs'
@@ -38,6 +40,8 @@ function fit(answer, parts, most = {}) {
 }
 
 const newest = (entries) => entries.toReversed()
+// A permission that the owner has not confirmed is none yet.
+const rule = (entry) => ({ ...short(entry), ...(!isGranted(entry) && { waits_for_owner: true }) })
 
 const NEWS = ['sessions', 'agents', 'evidence']
 // What an agent needs to know before it picks its work.
@@ -53,6 +57,8 @@ export function briefing(p, me) {
     ...(p.summary && { summary: p.summary }),
     you: me.id,
     next: nextStep(p, me.id),
+    // These hold in every project, and nothing in this file changes them.
+    fixed_rules: { you_may: charter.may, ask_the_owner_first: charter.ask, never: charter.never },
     entries: Object.fromEntries(
       Object.keys(sections)
         .map((section) => [section, p.list(section).length])
@@ -77,10 +83,9 @@ export function briefing(p, me) {
       })),
     goals: open('goals').map(short),
     limits: p.list('limits').map(short),
-    rules: p
-      .list('rules')
-      .filter((rule) => rule.level === 'must' && !rule.nodes)
-      .map(short),
+    rules: byStrictness(p.list('rules'))
+      .filter((entry) => isBound(entry) || (entry.level === 'must' && !entry.nodes))
+      .map(rule),
     requests: open('requests').map(short),
     discussions: newest(open('discussions')).map(talk),
     // The owner has to decide about these. Nobody needs to propose them again.
@@ -136,7 +141,6 @@ export function context(p, { task, nodes = [] }, map = {}, command = 'cfn-mcp') 
     ...(phase && { phase: short(phase) }),
     ...(Object.keys(map).length && { map }),
   }
-  const must = (rule) => (rule.level === 'must' ? 0 : 1)
   const others = p.list('tasks').filter((other) => other.id !== item.id && other.status === 'doing')
   const parts = {
     open_because: task ? reasonsFor(p, 'tasks', task) : [],
@@ -152,7 +156,7 @@ export function context(p, { task, nodes = [] }, map = {}, command = 'cfn-mcp') 
     also_working_here: others
       .filter((other) => other.nodes?.some(touches))
       .map((other) => ({ ...brief(other), agent: other.agent })),
-    rules: [...about('rules'), ...general('rules')].sort((a, b) => must(a) - must(b)).map(short),
+    rules: byStrictness([...about('rules'), ...general('rules')]).map(rule),
     boundaries: p
       .list('architecture')
       .filter(({ from, to }) => (!from && !to) || [from, to].some((part) => part && touches(part)))

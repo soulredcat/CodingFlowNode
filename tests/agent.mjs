@@ -1,9 +1,11 @@
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { review } from '../desktop/bridge/project/review.mjs'
 import { sealOf } from '../desktop/bridge/project/seal.mjs'
+import { Store } from '../desktop/bridge/project/store.mjs'
 
 export const folder = (t) => {
   const path = mkdtempSync(join(tmpdir(), 'cfn-project-'))
@@ -50,4 +52,27 @@ export async function agent(t, file, name = 'agent') {
     })
   const save = (part, fields, id) => call('project_save', { part, fields, ...(id && { id }) })
   return { ask, call, save, end }
+}
+
+// A project file with one agent and its owner.
+export const setup = async (t) => {
+  const file = join(folder(t), 'shop.project.json')
+  const store = new Store(file)
+  // The owner types these answers, one for each question.
+  const decide = async (...answers) => {
+    const said = []
+    await review(
+      store,
+      async (question) => (said.push(question), answers.shift() ?? ''),
+      (text) => said.push(text)
+    )
+    return said.join('\n')
+  }
+  return {
+    file,
+    store,
+    decide,
+    me: await agent(t, file, 'me'),
+    read: () => JSON.parse(readFileSync(file, 'utf8')),
+  }
 }

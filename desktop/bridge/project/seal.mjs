@@ -2,7 +2,7 @@ import { sections } from './schema.mjs'
 /** @typedef {import('./schema.mjs').Entry} Entry */
 
 // Parts whose entries stay as they were written.
-export const sealed = ['rules', 'gates', 'limits', 'architecture', 'evidence']
+export const sealed = ['rules', 'gates', 'limits', 'architecture', 'evidence', 'proposals']
 
 // A short print of an entry. The tools write it along, so a later change by hand is noticed. It is no secret, and it
 // does not stop a program that wants to deceive.

@@ -1,33 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { writeFileSync } from 'node:fs'
 import { review, waiting } from '../desktop/bridge/project/review.mjs'
-import { Store } from '../desktop/bridge/project/store.mjs'
-import { agent, folder } from './agent.mjs'
+import { agent, setup } from './agent.mjs'
 
-const setup = async (t) => {
-  const file = join(folder(t), 'shop.project.json')
-  const store = new Store(file)
-  // The owner types these answers, one for each question.
-  const decide = async (...answers) => {
-    const said = []
-    await review(
-      store,
-      async (question) => (said.push(question), answers.shift() ?? ''),
-      (text) => said.push(text)
-    )
-    return said.join('\n')
-  }
-  return {
-    file,
-    store,
-    decide,
-    me: await agent(t, file, 'me'),
-    read: () => JSON.parse(readFileSync(file, 'utf8')),
-  }
-}
 const proposal = (part, entry, more) => ({ title: 'Change it', text: 'Because', part, entry, ...more })
 
 test('the owner accepts or declines what agents propose', async (t) => {

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { byStrictness } from '../../../desktop/bridge/project/bounds.mjs'
 import { sections } from '../../../desktop/bridge/project/schema.mjs'
 import { proofOf } from '../../../desktop/bridge/project/proof.mjs'
 import { waitsFor } from '../../../desktop/bridge/project/rules.mjs'
@@ -6,6 +7,7 @@ import { treeOf } from '../../../desktop/bridge/project/tree.mjs'
 import type { MapState } from '../../domain/useMap'
 import { keyOf, type Entry, type Project, type Section } from '../../domain/work'
 import { Outline } from '../todo/Outline'
+import { Charter } from './Charter'
 import { Chip, Line, nameOf, Person, wordFor } from './bits'
 
 // Scoped is the project without the entries of other parts.
@@ -92,13 +94,18 @@ const timeOf = (entry: Entry) => Date.parse(entry.seen_at ?? entry.created_at ??
 function List({ section, m, scoped, now, words }: Props & { section: Section }) {
   const [most, setMost] = useState(MOST)
   const entries = scoped.list(section).filter(matching(words))
-  const sorted = byTime.includes(section) ? entries.toSorted((a, b) => timeOf(b) - timeOf(a)) : entries
+  const sorted = byTime.includes(section)
+    ? entries.toSorted((a, b) => timeOf(b) - timeOf(a))
+    : section === 'rules'
+      ? byStrictness(entries)
+      : entries
   const [open, over] = [false, true].map((end) =>
     sorted.filter((entry) => settled.includes(entry.status!) === end)
   )
   const all = [...open, ...over]
   return (
     <div className="list">
+      {section === 'rules' && !words && <Charter />}
       {all.slice(0, most).map((entry) => (
         <Line key={entry.id} m={m} section={section} entry={entry} now={now} />
       ))}

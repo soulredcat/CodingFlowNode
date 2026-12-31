@@ -10,6 +10,7 @@ import {
   missingFor,
   flawsOf,
 } from './rules.mjs'
+import { charter } from './charter.mjs'
 import { proofFor, stateOf, wants } from './proof.mjs'
 import { lastWord, openAbout } from './reasons.mjs'
 import { nameOf } from './schema.mjs'
@@ -260,15 +261,27 @@ export function nextStep(p, me) {
 /** @param {Project} p @param {string} [me] @returns {string} */
 export function directive(p, me) {
   const [room, lines] = [1700, /** @type {string[]} */ ([])]
-  const add = (label, items) => {
-    const text = items.filter(Boolean).join('; ')
-    if (text) lines.push(`${label}: ${text}`.slice(0, 420))
+  const add = (label, items, most = 420) => {
+    // A rule that ends in the middle would say something else, so what does not fit is counted.
+    const all = items.filter((item) => !!item).map(String)
+    const kept = all.filter((_, place) => !place || all.slice(0, place + 1).join('; ').length <= most)
+    const more = all.length - kept.length
+    if (kept.length) lines.push(`${label}: ${kept.join('; ').slice(0, most)}${more ? `; and ${more} more` : ''}`)
   }
   const { total, done } = progressOf(p)
   const phase = currentPhase(p)
   const problems = problemsOf(p).length
   const open = (section) => p.list(section).filter((entry) => entry.status === 'open')
   add('Project', [p.name + (p.summary ? '. ' + p.summary.split('\n')[0] : '')])
+  // The limits of this project come first. All fixed ones follow in project_start, so here they leave room for the
+  // goals.
+  const bounds = (level) =>
+    p.list('rules').flatMap((rule) => {
+      if (rule.level !== level) return []
+      return nameOf(rule) + (rule.nodes?.length ? ` (${rule.nodes.join(', ')})` : '')
+    })
+  add('Never', [...bounds('never'), ...charter.never], 300)
+  add('Ask the owner first', [...bounds('ask'), ...charter.ask], 300)
   add(
     'Goals',
     open('goals')

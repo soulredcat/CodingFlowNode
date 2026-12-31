@@ -36,14 +36,21 @@ function isOwned(part, entry, fields) {
 
 // A change that agents propose has to be one that the owner can accept as it is.
 /** @param {Project} project @param {Record<string, any>} fields */
-function guardProposal(project, { part, entry, change, before, removes, text, status, answer }) {
+function guardProposal(project, { part, entry, change, before, removes, rule, text, status, answer }) {
   if (status || answer) throw Error('Only the owner decides about a proposal.')
   if (!text) throw Error('Say in text why the owner should accept it.')
   if (['agents', 'sessions', 'proposals', 'evidence'].includes(part ?? ''))
     throw Error(`Nobody changes ${part} with a proposal.`)
   if (!Object.hasOwn(sections, part ?? '') || !project.get(part, entry))
     throw Error(`part and entry have to name what should change, but ${part} has no "${entry}".`)
-  if (!change && !before && !removes) throw Error('Pass change with the new fields, before, or removes.')
+  if (rule) {
+    if (part !== 'tasks' || change || before || removes)
+      throw Error('With rule, a proposal asks for one task: part is tasks, and entry its id.')
+    if (project.get('rules', rule)?.level !== 'ask')
+      throw Error(`rule has to name a rule of the level ask, but "${rule}" is none.`)
+    return
+  }
+  if (!change && !before && !removes) throw Error('Pass change with the new fields, before, removes, or rule.')
   if (before && !project.get(part, before)) throw Error(`before: ${part} has no "${before}".`)
   const known = Object.entries(plain(change ?? {})).filter(([, value]) => value !== null)
   check(part, { id: entry, ...Object.fromEntries(known) }, true)
@@ -128,7 +135,7 @@ export function guardGates(before, after) {
 /** @type {Record<string, (project: Project, entry: Entry) => string[]>} */
 const missing = {
   tasks: (project, task) =>
-    task.status === 'done' ? [...waitsFor(project, task), ...missingFor(project, task)] : [],
+    task.status === 'done' ? [...new Set([...waitsFor(project, task), ...missingFor(project, task)])] : [],
   goals: (project, goal) => (goal.status === 'done' ? unmetBy(project, goal) : []),
   requests: (project, request) =>
     request.status !== 'done'

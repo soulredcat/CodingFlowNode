@@ -104,8 +104,10 @@ export const sections = {
   },
   rules: {
     one: 'rule',
-    about: 'Coding rules and limits. Without nodes a rule applies everywhere.',
-    fields: { title: 'line', text: 'text', level: ['must', 'should'], nodes: 'nodes' },
+    about:
+      'How agents work in this project, and what they may do, have to ask about or never do. Without nodes a rule applies everywhere.',
+    how: 'must and should say how to work. never closes the area of nodes to agents, and ask opens it for a task only after the owner agreed to a proposal. may allows something, but only once the owner has confirmed it. The strictest rule wins.',
+    fields: { title: 'line', text: 'text', level: ['must', 'should', 'may', 'ask', 'never'], nodes: 'nodes' },
   },
   architecture: {
     one: 'boundary',
@@ -121,7 +123,7 @@ export const sections = {
     one: 'proposal',
     about:
       'Changes that wait for the owner, because agents cannot make them: to rules, gates, limits, boundaries, the words of a request or the criteria of a goal, and moving work past a gate.',
-    how: 'part and entry name what should change, change holds the new fields, before moves it, removes takes it away, and text says why.',
+    how: 'part and entry name what should change, change holds the new fields, before moves it, removes takes it away, and text says why. rule asks to work on the task in entry although a rule of the level ask covers it.',
     fields: {
       title: 'line',
       text: 'text',
@@ -131,6 +133,7 @@ export const sections = {
       change: 'fields',
       before: 'line',
       removes: 'flag',
+      rule: '@rules',
       answer: 'text',
     },
   },
@@ -267,7 +270,7 @@ export function check(section, entry, strict = false) {
  *   tags?: string[], steps?: Step[], criteria?: Step[], check?: string, ref?: string, why?: string, next?: string,
  *   role?: string, from?: string, to?: string, created_at?: string, updated_at?: string, claimed_at?: string,
  *   done_at?: string, seen_at?: string, left_at?: string, ended_at?: string, proof?: string, source?: string, part?: string,
- *   entry?: string, change?: Record<string, unknown>, before?: string, removes?: boolean, answer?: string,
+ *   entry?: string, rule?: string, change?: Record<string, unknown>, before?: string, removes?: boolean, answer?: string,
  *   revision?: number, seal?: string
  * }} Entry
  * @typedef {{

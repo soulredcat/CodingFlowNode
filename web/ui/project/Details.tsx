@@ -6,6 +6,7 @@ import { openAbout, reasonsFor } from '../../../desktop/bridge/project/reasons.m
 import { proof } from '../../domain/model'
 import type { MapState } from '../../domain/useMap'
 import { ago, keyOf, namedBy, parts, splitKey, type Entry, type Project, type Section } from '../../domain/work'
+import { RuleMeaning } from './Charter'
 import { Named } from './Direction'
 import { Thread } from './Thread'
 import { EvidenceSource, GateProof, isOwner, Proposal, TaskProof, Unsealed } from './Trust'
@@ -127,6 +128,7 @@ function Whole({ m, project, section, entry, now }: Props & { section: Section; 
       <Unsealed section={section} entry={entry} />
       {section === 'evidence' && <EvidenceSource project={project} entry={entry} />}
       {section === 'gates' && <GateProof entry={entry} />}
+      {section === 'rules' && <RuleMeaning entry={entry} />}
       {section === 'proposals' && <Proposal m={m} project={project} entry={entry} now={now} />}
       {section === 'nodes' && <NodeLink m={m} id={entry.id} />}
       {section === 'tasks' && <TaskState m={m} project={project} task={entry} now={now} />}

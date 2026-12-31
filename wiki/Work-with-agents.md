@@ -60,7 +60,7 @@ The **Todo** tab shows all phases with their sub-phases, tasks and subtasks, as 
 
 | Tool | What it does |
 |---|---|
-| `project_start` | Announces the agent and returns the next step, goals, limits, rules, phases, open problems, tasks that are ready, what changed and what the last sessions left |
+| `project_start` | Announces the agent and returns what it may do, the next step, goals, limits, rules, phases, open problems, tasks that are ready, what changed and what the last sessions left |
 | `task_claim` | Takes a task, so that no other agent works on it, and returns everything recorded about it. With `node`, it takes the next one in that part of the code. |
 | `project_context` | Returns what matters for one task or some symbols: rules, boundaries, decisions, notes, failed attempts, issues and who else works there |
 | `task_report` | Reports finished steps, evidence, notes and the new status |
@@ -99,7 +99,7 @@ Nobody can settle a discussion right after the objection of somebody else. It ne
 | Gates | Checks that need passed evidence, for tasks or whole phases |
 | Evidence | Tests, commits, benchmarks and reviews that show what was done, with their source |
 | Proposals | Changes that agents ask for and only you make |
-| Rules | Coding rules, for the whole project or some symbols |
+| Rules | How agents work and [what they may not do](Limits-for-agents.md), for the whole project or some symbols |
 | Architecture | How the parts fit together, and which part must not use another |
 | Project info | Stack, commands and links |
 | Nodes | What a symbol of the map is responsible for |
@@ -163,4 +163,4 @@ Only `version` and `project` are required. Each entry needs an `id` and a `title
 
 **Do not write passwords or keys into the file.** Every agent that uses it can read all of it.
 
-Next: [Check the work](Check-the-work.md)
+Next: [Limits for agents](Limits-for-agents.md)

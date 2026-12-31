@@ -95,7 +95,10 @@ const tones: Record<string, string> = {
   Fixed: 'mint',
   Passed: 'mint',
   Failed: 'rose',
-  Must: 'rose',
+  Must: 'violet',
+  Allowed: 'mint',
+  'Ask first': 'amber',
+  Never: 'rose',
   High: 'amber',
   Waiting: 'amber',
   Accepted: 'mint',
@@ -122,6 +125,8 @@ const words: Record<string, string> = {
   missing: 'Not on the map',
   unknown: 'Not checked',
   tried: 'Did not work',
+  may: 'Allowed',
+  ask: 'Ask first',
 }
 export const wordFor = (state: string) => words[state] ?? state[0].toUpperCase() + state.slice(1)
 

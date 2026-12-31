@@ -3,6 +3,7 @@ import { stripVTControlCharacters } from 'node:util'
 import { proofFor, stateOf, trustOf } from './proof.mjs'
 import { gatesAfter, gatesOf, phaseState } from './rules.mjs'
 import { OWNER, nameOf } from './schema.mjs'
+import { isGranted } from './bounds.mjs'
 import { isIntact, sealed } from './seal.mjs'
 import { move } from './save.mjs'
 import { Store, put, remove, verify } from './store.mjs'
@@ -23,9 +24,13 @@ const all = (entry) =>
     .map(([key, value]) => line(key, value))
 
 // What a proposal would do, with the old words next to the new ones.
-function effect(project, { part, entry: id, change, before, removes }) {
+function effect(project, { part, entry: id, change, before, removes, rule }) {
   const entry = project.get(part, id)
   if (!entry) return ['  It no longer exists.']
+  if (rule) {
+    const { nodes, ...area } = project.get('rules', rule) ?? { id: rule }
+    return [`  Opens the area of ${called('rules', area)} for this task`, line('area', (nodes ?? []).join(', '))]
+  }
   if (removes) return ['  Removes it:', ...all(entry)]
   const fields = Object.entries(change ?? {}).flatMap(([key, value]) => [
     `  ${key}`,
@@ -77,6 +82,17 @@ export function waiting(project) {
           no: (data) => remove(data, part, entry.id),
           warning: 'It will be removed.',
         })
+  for (const rule of project.list('rules'))
+    if (isIntact('rules', rule) && !isGranted(rule))
+      found.push({
+        key: 'rules ' + rule.id,
+        title: `${called('rules', rule)} allows something, by ${clean(rule.by ?? 'somebody')}`,
+        lines: all(rule),
+        question: 'Do you allow it?',
+        yes: (data) => put(data, 'rules', rule.id, {}, OWNER),
+        no: (data) => remove(data, 'rules', rule.id),
+        warning: 'It will be removed.',
+      })
   const word = (gate, entry, part, place) => ({
     key: `gate ${gate.id} ${entry.id}`,
     title: `Gate ${clean(gate.id)} "${clean(nameOf(gate))}" waits for ${called(part, entry)}`,

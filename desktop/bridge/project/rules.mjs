@@ -1,3 +1,4 @@
+import { closedTo, covers, forbidden, isGranted } from './bounds.mjs'
 import { proofOf, stateOf, time, trustOf, wants } from './proof.mjs'
 import { nameOf, sections } from './schema.mjs'
 import { isIntact, sealed } from './seal.mjs'
@@ -13,8 +14,7 @@ export function* links(section, entry) {
   }
 }
 
-// Whether a part of the map, for example a folder, holds a symbol. Most IDs continue the ID of what holds them.
-export const covers = (part, id) => id === part || (id.startsWith(part) && !/^[\w-]/.test(id.slice(part.length)))
+export { covers }
 
 const touches = (parts = [], ids = []) =>
   parts.some((part) => ids.some((id) => covers(part, id) || covers(id, part)))
@@ -99,7 +99,11 @@ function openNeeds(p, task) {
 
 // Why nobody should start a task yet, or finish it.
 /** @param {Project} p @param {Entry} task @returns {string[]} */
-export const waitsFor = (p, task) => [...openNeeds(p, task), ...heldBy(p, treeOf(p).phaseOf.get(task.id))]
+export const waitsFor = (p, task) => [
+  ...closedTo(p, task),
+  ...openNeeds(p, task),
+  ...heldBy(p, treeOf(p).phaseOf.get(task.id)),
+]
 
 /** @param {Project} p @param {Entry} task @returns {Entry[]} */
 export const partsOf = (p, task) => treeOf(p).tasks.places.get(task.id)?.children ?? []
@@ -133,6 +137,7 @@ export function missingFor(p, task) {
   const early = { task: { ...task, claimed_at: undefined } }
   const again = (gate) => (stateOf(p, gate, early) === 'passed' ? ' It passed before the task was claimed.' : '')
   return [
+    ...closedTo(p, task),
     ...openParts(p, task),
     ...gates.map((gate) => `Gate ${gate.id} "${nameOf(gate)}" needs ${wants(gate)}.${again(gate)}`),
     // Evidence for the gates is enough.
@@ -249,7 +254,12 @@ export function problemsOf(p, now = Date.now()) {
       if (flaw) note('tasks', task, 'Counts as done, but: ' + flaw)
     } else if (task.status !== 'todo' && proofOf(p, task) === 'failed')
       note('tasks', task, 'Its last check failed')
+    const limit = task.status !== 'done' && forbidden(p, task)
+    if (limit) note('tasks', task, limit)
   }
+  for (const rule of p.list('rules'))
+    if (isIntact('rules', rule) && !isGranted(rule))
+      note('rules', rule, 'Allows something. The owner has to confirm it')
   for (const entry of p.list('proposals'))
     if (entry.status === 'open') note('proposals', entry, 'Waits for the owner')
   for (const section of sealed)

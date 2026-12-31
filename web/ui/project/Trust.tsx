@@ -74,11 +74,20 @@ export function Proposal({ m, project, entry, now }: Props) {
   const target = part in titles ? project.get(part, entry.entry) : undefined
   const before = entry.before && target ? project.get(part, entry.before) : undefined
   const fields = Object.entries(entry.change ?? {})
+  const area = project.get('rules', entry.rule)
   return (
     <>
       <section className="related">
         <div className="row">
-          <h3>{entry.removes ? 'Would remove' : before && !fields.length ? 'Would move' : 'Would change'}</h3>
+          <h3>
+            {entry.rule
+              ? 'Asks to work on'
+              : entry.removes
+                ? 'Would remove'
+                : before && !fields.length
+                  ? 'Would move'
+                  : 'Would change'}
+          </h3>
         </div>
         {target ? (
           <EntryLink m={m} section={part} entry={target} now={now} />
@@ -92,6 +101,12 @@ export function Proposal({ m, project, entry, now }: Props) {
             <dd>{said(value)}</dd>
           </dl>
         ))}
+        {area && (
+          <>
+            <p className="none">in the area of</p>
+            <EntryLink m={m} section="rules" entry={area} now={now} />
+          </>
+        )}
         {before && (
           <>
             <p className="none">to the place before</p>

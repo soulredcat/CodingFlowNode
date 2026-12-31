@@ -1,5 +1,6 @@
 import { Check, Copy, FolderOpen } from 'lucide-react'
 import { useState } from 'react'
+import { charterText } from '../../../desktop/bridge/project/charter.mjs'
 import type { MapState } from '../../domain/useMap'
 
 const instructions = `This project is planned with the codingflownode tools.
@@ -11,7 +12,10 @@ const instructions = `This project is planned with the codingflownode tools.
 - When a gate has a command, run the line that task_claim gives you for it. Only that result counts.
 - Rules, gates, limits and the owner's own words stay as they are. If one of them is wrong, save a proposal.
 - Record problems as issues with their cause and fix, and decisions with their reason, with project_save.
-- Call project_end before you stop.`
+- Call project_end before you stop.
+
+These rules hold in every project. Rules of this project can add to them, and nobody loosens them.
+${charterText()}`
 
 // Paths can hold spaces.
 const quote = (word: string) => (/^[\w@%+=:,./-]+$/.test(word) ? word : "'" + word.replaceAll("'", "'\\''") + "'")
