@@ -239,3 +239,22 @@ test('the direction prints without a session, for hooks and scripts', async (t) 
   assert.match(run.stdout, /\nNext: /)
   assert.equal(readFileSync(file, 'utf8'), before)
 })
+
+test('a plan with mistakes names all of them at once and changes nothing', async (t) => {
+  const file = join(folder(t), 'shop.project.json')
+  const me = await agent(t, file)
+  const task = (fields) => ({ part: 'tasks', fields: { title: 'Pay', ...fields } })
+  const refusal = async (entries) =>
+    (await me.call('project_save', { entries }).catch((error) => error)).message ?? 'saved'
+  const first = await refusal([task({ id: 'a', priority: 'urgent', stage: 1 }), task(), task({ priority: 'now' })])
+  assert.match(
+    first,
+    /^tasks "a": priority must be one of .* stage is unknown.* tasks "Pay": priority must be one of/
+  )
+  // Links are checked once all entries are there.
+  const links = await refusal([task({ phase: 'x' }), task({ parent: 'y' }), task({ needs: ['z'] })])
+  for (const id of ['x', 'y', 'z']) assert.ok(links.includes(`"${id}"`), links)
+  const many = await refusal(Array.from({ length: 12 }, (_, i) => task({ phase: 'p' + i })))
+  assert.match(many, /"p7"\. There are 4 more faults\.$/)
+  assert.deepEqual((await me.call('project_list', { part: 'tasks' })).entries, [])
+})

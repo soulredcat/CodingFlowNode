@@ -180,6 +180,15 @@ test('a gate with a command only believes the command', async (t) => {
   // One run can show that several tasks work.
   assert.equal(check(file, 'gate1', '--task', 'task2,task1,task2').status, 0)
   assert.deepEqual(read(file).evidence.at(-1).tasks, ['task2', 'task1'])
+  // A result from before the work began says so, and who comes too early hears it before the command runs.
+  await me.save('tasks', { title: 'Third' })
+  const early = check(file, 'gate1', '--task', 'task3,task1').stdout
+  assert.match(early, /^Not claimed yet: task3\. .*\nGate gate1/)
+  const { open_because } = await me.call('task_claim', { id: 'task3' })
+  assert.match(open_because.join(), /--check gate1: node test\.js\. It passed before the task was claimed\.$/)
+  const late = check(file, 'gate1', '--task', 'task3').stdout
+  assert.doesNotMatch(late, /Not claimed/)
+  await me.call('task_report', { id: 'task3', status: 'done' })
 })
 
 test('a gate without a command needs somebody else to look', async (t) => {

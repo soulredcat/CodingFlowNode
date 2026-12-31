@@ -54,7 +54,7 @@ Agents get the exact line together with their task. You can run it as well, in t
 node /opt/CodingFlowNode/resources/bin/cfn-mcp /path/to/shop.project.json --check gate1 --task task4
 ```
 
-If one run shows several tasks, name them all: `--task task4,task5`. Use `--phase phase2` for a gate after a phase. The end of the output, the time and the commit are saved as evidence, and the command ends with the same code as the check. Do not print passwords or keys in a check, because every agent can read its output.
+If one run shows several tasks, claim them first and name them all: `--task task4,task5`. A result from before a task was claimed does not count for it. Use `--phase phase2` for a gate after a phase. The end of the output, the time and the commit are saved as evidence, and the command ends with the same code as the check. Do not print passwords or keys in a check, because every agent can read its output.
 
 This runs whatever the gate names in `check`. If you allow agents to use `--check` without asking you, you allow every command that is written in a gate.
 

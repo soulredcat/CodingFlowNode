@@ -23,10 +23,27 @@ export function move(data, part, id, before) {
   )
 }
 
+const SHOWN = 8
+// Take a step for every entry and say everything that is wrong at once. Otherwise somebody has to send a whole plan
+// again for each mistake.
+function each(items, step) {
+  const faults = new Set()
+  const done = items.map((item) => {
+    try {
+      return step(item)
+    } catch (error) {
+      faults.add(error.message)
+    }
+  })
+  if (!faults.size) return done
+  const more = faults.size - SHOWN
+  throw Error([...faults].slice(0, SHOWN).join(' ') + (more > 0 ? ` There are ${more} more faults.` : ''))
+}
+
 // Save one or many entries. They may name each other in any order.
 export function save(data, view, me, items) {
   const project = view(data)
-  const saved = items.map((given) => {
+  const saved = each(items, (given) => {
     // Moving an entry changes no field of it.
     const item = given.before && given.id ? { ...given, fields: given.fields ?? {} } : given
     if (item.part === 'project') return { part: item.part, entry: rename(data, item.fields ?? {}) }
@@ -52,12 +69,12 @@ export function save(data, view, me, items) {
   }
   for (const key of [...moves.keys()]) settle(key)
   const after = view(data)
-  for (const { part, entry } of saved) if (part !== 'project') verify(data, part, entry)
-  for (const { part, fields, entry } of saved) {
-    if (part === 'project') continue
+  const entries = saved.filter(({ part }) => part !== 'project')
+  each(entries, ({ part, entry }) => verify(data, part, entry))
+  each(entries, ({ part, fields, entry }) => {
     if ('status' in fields || (part === 'issues' && 'fix' in fields)) finish(after, part, entry.id)
     if (part === 'tasks') stayFinished(project, after, entry.id)
-  }
+  })
   const moved = saved.some(
     ({ part, id, fields, before }) =>
       ['roadmap', 'tasks'].includes(part) &&

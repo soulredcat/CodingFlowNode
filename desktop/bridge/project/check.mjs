@@ -95,6 +95,14 @@ export async function checkGate(path, id, { task, phase, as }) {
   if (!isIntact('gates', gate))
     throw Error(`Gate ${id} was changed by hand. The owner has to confirm it with --review first.`)
   const place = placeOf(project, gate, { task, phase })
+  // Somebody who works on several tasks can claim them all and run the command once.
+  const unclaimed = place.tasks?.filter((id) =>
+    ['todo', 'blocked'].includes(project.get('tasks', id)?.status ?? '')
+  )
+  if (unclaimed?.length)
+    console.log(
+      `Not claimed yet: ${unclaimed.join(', ')}. A result from before a task is claimed does not count for it.`
+    )
   console.log(`Gate ${id} "${nameOf(gate)}" runs: ${gate.check}`)
   const { ref, changed } = commit()
   const { code, signal, end, seconds } = await run(gate.check)

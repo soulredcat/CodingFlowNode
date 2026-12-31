@@ -245,17 +245,14 @@ function fault(kind, value) {
 // Check the fields of one entry. Unknown ones are only an error where a tool writes them.
 export function check(section, entry, strict = false) {
   const fields = { ...sections[section].fields, ...common }
-  const name = `${section} "${entry.id ?? entry.title ?? '?'}"`
-  for (const [key, value] of Object.entries(entry)) {
-    if (key === 'id') continue
-    if (!Object.hasOwn(fields, key)) {
-      if (strict)
-        throw Error(`${name}: ${key} is unknown. Use ${Object.keys(sections[section].fields).join(', ')}.`)
-      continue
-    }
+  const faults = Object.entries(entry).flatMap(([key, value]) => {
+    if (key === 'id') return []
+    if (!Object.hasOwn(fields, key))
+      return strict ? [`${key} is unknown. Use ${Object.keys(sections[section].fields).join(', ')}.`] : []
     const problem = fault(fields[key], value)
-    if (problem) throw Error(`${name}: ${key} ${problem}.`)
-  }
+    return problem ? [`${key} ${problem}.`] : []
+  })
+  if (faults.length) throw Error(`${section} "${entry.id ?? entry.title ?? '?'}": ${faults.join(' ')}`)
 }
 
 /**

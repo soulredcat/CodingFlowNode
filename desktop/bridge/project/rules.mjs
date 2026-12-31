@@ -129,9 +129,12 @@ function openProof(p, task, since) {
 export function missingFor(p, task) {
   const gates = gatesOf(p, task).filter((gate) => stateOf(p, gate, { task }) !== 'passed')
   const proof = openProof(p, task, time(task.claimed_at))
+  // What was shown before the work began says nothing about it.
+  const early = { task: { ...task, claimed_at: undefined } }
+  const again = (gate) => (stateOf(p, gate, early) === 'passed' ? ' It passed before the task was claimed.' : '')
   return [
     ...openParts(p, task),
-    ...gates.map((gate) => `Gate ${gate.id} "${nameOf(gate)}" needs ${wants(gate)}.`),
+    ...gates.map((gate) => `Gate ${gate.id} "${nameOf(gate)}" needs ${wants(gate)}.${again(gate)}`),
     // Evidence for the gates is enough.
     ...(gates.length && !proof[0]?.includes('failed') ? [] : proof),
   ]
