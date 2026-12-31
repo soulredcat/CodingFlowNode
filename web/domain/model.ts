@@ -81,12 +81,21 @@ export type Session = {
   audit: 'checking' | 'verified' | 'preview'
   sharing?: boolean
 }
-export type SessionEvent = { map: Session | null; error?: string; loading?: boolean }
+// The project file next to the map. Its text is checked where it is shown.
+export type ProjectSource = {
+  name: string
+  text?: string
+  error?: string
+  updated?: number
+  // How an agent starts the tools for this file.
+  setup?: { command: string; args: string[] }
+}
+export type SessionEvent = { map: Session | null; project?: ProjectSource; error?: string; loading?: boolean }
 // What both readers answer when a symbol is missing or hidden.
 export const unavailable = 'Symbol unavailable in this scope.'
 export type Source = (q: Query, signal?: AbortSignal) => Promise<Answer>
 export interface Desktop {
-  subscribe(fn: (e: SessionEvent) => void): () => void
+  subscribe(fn: (e: SessionEvent | { project: ProjectSource }) => void): () => void
   open(): Promise<void>
   drop(file: File): Promise<void>
   close(): Promise<void>

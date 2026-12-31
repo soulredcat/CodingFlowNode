@@ -108,7 +108,7 @@ function gather(pairs: [SymbolNode, Relation][]) {
 export function Related({ m, direction, node }: { m: MapState; direction: Direction; node: SymbolNode }) {
   const { kinds, exact, planned } = m.view
   const page = usePage(m.source, { op: 'neighbors', id: node.id, direction, kinds, exact, planned })
-  const calls = kinds.length === 1 && kinds[0] === 'calls'
+  const calls = kinds.length > 0 && kinds.every((kind) => m.flow.includes(kind))
   const title = direction === 'in' ? (calls ? 'Called by' : 'Incoming') : calls ? 'Calls' : 'Outgoing'
   const rows = gather(page.data.nodes.map((n, i) => [n, page.data.edges[i]]))
   return (

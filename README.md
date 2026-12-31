@@ -11,10 +11,17 @@ See how the parts of a codebase connect. CodingFlowNode opens a map of your code
 - **Watch it change.** The map follows its file. When a script or a coding agent writes a new version, the new parts light up and you keep your place.
 - **See the direction.** Beads run along every line from the caller to the symbol it calls. You can pause them.
 - **Group the parts.** Give code a group such as `engine` or `db`, with subgroups as deep as you need. Each group has its own color and folds into a single box.
+- **Plan with your agents.** Coding agents share the goals, tasks, rules, decisions and evidence of a project in one file. You see who works where, on the board and on the map.
 - **Work offline.** The app only reads the map file. It does not need the source code, a server or a network connection.
 - **Open large projects.** A `.cfn` map is one portable file. A synthetic map with one million symbols and ten million links has been opened locally. Packing, checking and reading use every processor core.
 
 CodingFlowNode does not analyze source code itself. A script, an indexer or a coding agent writes the map, and [Create a map](wiki/Create-a-map.md) explains the format.
+
+## Two views of one project
+
+**Nodes** shows the code. **Project** shows the work on it: progress, roadmap, tasks, issues, and which agent does what. Both are linked, so a task leads to its code and back.
+
+![The project view: progress, stages, the parts of the repository, tasks in progress and connected agents](wiki/images/project.png)
 
 ## Requirements
 
@@ -76,6 +83,7 @@ Start with [the wiki](wiki/Home.md).
 | [Follow the code](wiki/Follow-the-code.md) | Search, call tree, trace path, potential impact, filters |
 | [Create a map](wiki/Create-a-map.md) | The JSON format, SCIP and `cfn-pack` |
 | [Connect an agent](wiki/Connect-an-agent.md) | Read-only access for a local AI agent |
+| [Work with agents](wiki/Work-with-agents.md) | Goals, tasks, gates and memory that several coding agents share |
 | [Troubleshooting](wiki/Troubleshooting.md) | Messages, limits and shortcuts |
 
 ## Status

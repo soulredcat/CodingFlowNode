@@ -1,0 +1,223 @@
+// The parts of a project file. The app, the checks and the tools for agents all follow this list, so a new part or
+// field only has to be added here. A field is one of
+//   line, text, time, words, steps   a short text, a long text, a date, a list of texts, a list with check marks
+//   node, nodes                      symbols of the code map
+//   @part, @part*                    one or several entries of another part
+//   [a, b, c]                        one of these words, the first is assumed when it is missing
+export const sections = {
+  goals: {
+    one: 'goal',
+    about: 'What the project should achieve. A sub-goal names its parent.',
+    fields: { title: 'line', text: 'text', status: ['open', 'done'], parent: '@goals', criteria: 'steps' },
+  },
+  roadmap: {
+    one: 'stage',
+    about: 'The stages of the work, in order. Their state follows from their tasks and gates.',
+    fields: { title: 'line', text: 'text', goal: '@goals' },
+  },
+  tasks: {
+    one: 'task',
+    about: 'Work to do. A subtask names its parent, and needs lists what has to be done first.',
+    fields: {
+      title: 'line',
+      text: 'text',
+      status: ['todo', 'doing', 'review', 'blocked', 'done'],
+      priority: ['normal', 'high', 'low'],
+      stage: '@roadmap',
+      parent: '@tasks',
+      needs: '@tasks*',
+      steps: 'steps',
+      nodes: 'nodes',
+      agent: '@agents',
+      claimed_at: 'time',
+    },
+  },
+  issues: {
+    one: 'issue',
+    about: 'Bugs, blockers, regressions and technical debt.',
+    fields: {
+      title: 'line',
+      text: 'text',
+      kind: ['bug', 'blocker', 'regression', 'debt'],
+      status: ['open', 'fixed', 'closed'],
+      severity: ['normal', 'high', 'low'],
+      tasks: '@tasks*',
+      nodes: 'nodes',
+    },
+  },
+  gates: {
+    one: 'gate',
+    about:
+      'Checks that need passed evidence. A task gate holds back "done", a stage gate holds back the next stage. Without a stage or tasks it applies to all.',
+    fields: {
+      title: 'line',
+      text: 'text',
+      applies: ['task', 'stage'],
+      check: 'line',
+      stage: '@roadmap',
+      tasks: '@tasks*',
+    },
+  },
+  evidence: {
+    one: 'evidence',
+    about: 'Commits, tests, benchmarks and reviews that show what was really done.',
+    fields: {
+      title: 'line',
+      text: 'text',
+      kind: ['test', 'commit', 'benchmark', 'review', 'other'],
+      result: ['info', 'passed', 'failed'],
+      ref: 'line',
+      gate: '@gates',
+      tasks: '@tasks*',
+      stage: '@roadmap',
+      nodes: 'nodes',
+    },
+  },
+  rules: {
+    one: 'rule',
+    about: 'Coding rules and limits. Without nodes a rule applies everywhere.',
+    fields: { title: 'line', text: 'text', level: ['must', 'should'], nodes: 'nodes' },
+  },
+  architecture: {
+    one: 'boundary',
+    about: 'How the parts fit together. With from and to, the first part must not use the second.',
+    fields: { title: 'line', text: 'text', from: 'node', to: 'node' },
+  },
+  nodes: {
+    one: 'node',
+    about: 'What a symbol of the code map is responsible for. The ID is the one from the map.',
+    fields: { title: 'line', text: 'text' },
+  },
+  decisions: {
+    one: 'decision',
+    about: 'Engineering decisions and the reasons for them.',
+    fields: {
+      title: 'line',
+      text: 'text',
+      why: 'text',
+      status: ['accepted', 'proposed', 'replaced'],
+      replaces: '@decisions',
+      tasks: '@tasks*',
+      nodes: 'nodes',
+    },
+  },
+  memory: {
+    one: 'memory',
+    about: 'Knowledge that later sessions need.',
+    fields: { title: 'line', text: 'text', tags: 'words', tasks: '@tasks*', nodes: 'nodes' },
+  },
+  info: {
+    one: 'fact',
+    about: 'Facts about the project: its stack, commands and links.',
+    fields: { title: 'line', text: 'text', kind: ['fact', 'stack', 'command', 'link'] },
+  },
+  agents: {
+    one: 'agent',
+    about: 'The coding agents at work. The tools fill this in.',
+    fields: { title: 'line', text: 'text', role: 'line', seen_at: 'time', left_at: 'time' },
+  },
+  sessions: {
+    one: 'session',
+    about: 'What each session did and what comes next. The tools fill this in.',
+    fields: { title: 'line', text: 'text', next: 'text', agent: '@agents', ended_at: 'time', tasks: '@tasks*' },
+  },
+}
+// Every entry can carry these.
+export const common = { created_at: 'time', updated_at: 'time', by: '@agents' }
+
+export const LIMIT = 4 * 1024 * 1024
+const ENTRIES = 20000
+const lengths = { line: 300, text: 16000, id: 2048 }
+
+const isText = (value, most) => typeof value === 'string' && value.trim().length > 0 && value.length <= most
+const isList = (value, test) => Array.isArray(value) && value.length <= 1000 && value.every(test)
+const isStep = (step) => isText(step?.text, 1000) && (step.done === undefined || typeof step.done === 'boolean')
+
+// What is wrong with a value, in words that tell the writer how to fix it.
+function fault(kind, value) {
+  if (Array.isArray(kind)) return kind.includes(value) ? '' : 'must be one of ' + kind.join(', ')
+  if (kind === 'line' || kind === 'text')
+    return isText(value, lengths[kind]) ? '' : `must be a text with up to ${lengths[kind]} characters`
+  if (kind === 'time')
+    return isText(value, 40) && !isNaN(Date.parse(value)) ? '' : 'must be a date such as 2026-01-31T09:30:00Z'
+  if (kind === 'steps')
+    return isList(value, isStep) ? '' : 'must be a list of {"text": "…", "done": true or false}'
+  if (kind === 'words' || kind === 'nodes' || kind.endsWith('*'))
+    return isList(value, (item) => isText(item, lengths.id)) ? '' : 'must be a list of texts'
+  return isText(value, lengths.id) ? '' : 'must be the ID of one entry'
+}
+
+// Check the fields of one entry. Unknown ones are only an error where a tool writes them.
+export function check(section, entry, strict = false) {
+  const fields = { ...sections[section].fields, ...common }
+  const name = `${section} "${entry.id ?? entry.title ?? '?'}"`
+  for (const [key, value] of Object.entries(entry)) {
+    if (key === 'id') continue
+    if (!Object.hasOwn(fields, key)) {
+      if (strict)
+        throw Error(`${name}: ${key} is unknown. Use ${Object.keys(sections[section].fields).join(', ')}.`)
+      continue
+    }
+    const problem = fault(fields[key], value)
+    if (problem) throw Error(`${name}: ${key} ${problem}.`)
+  }
+}
+
+/**
+ * @typedef {{ text: string, done?: boolean }} Step
+ * @typedef {keyof typeof sections} Section
+ * @typedef {{
+ *   id: string, title?: string, text?: string, status?: string, kind?: string, priority?: string, severity?: string,
+ *   level?: string, result?: string, applies?: string, parent?: string, goal?: string, stage?: string, gate?: string,
+ *   agent?: string, replaces?: string, by?: string, needs?: string[], tasks?: string[], nodes?: string[],
+ *   tags?: string[], steps?: Step[], criteria?: Step[], check?: string, ref?: string, why?: string, next?: string,
+ *   role?: string, from?: string, to?: string, created_at?: string, updated_at?: string, claimed_at?: string,
+ *   seen_at?: string, left_at?: string, ended_at?: string
+ * }} Entry
+ * @typedef {{
+ *   name: string, summary: string, list: (section: Section) => Entry[],
+ *   get: (section: Section, id?: string) => Entry | undefined
+ * }} Project
+ */
+
+// Read a project file. Errors name the entry and the field.
+/** @param {string} source @returns {Project} */
+export function parse(source) {
+  let data
+  try {
+    data = JSON.parse(source)
+  } catch {
+    throw Error('The project file is not valid JSON.')
+  }
+  if (data?.version !== 1 || !isText(data.project, 300))
+    throw Error('A project file needs "version": 1 and a "project" name.')
+  if (data.summary !== undefined && !isText(data.summary, lengths.text)) throw Error('The summary must be a text.')
+  const lists = new Map()
+  const places = new Map()
+  let total = 0
+  for (const section of Object.keys(sections)) {
+    const entries = data[section] ?? []
+    if (!Array.isArray(entries)) throw Error(`${section} must be a list.`)
+    if ((total += entries.length) > ENTRIES) throw Error(`A project file holds up to ${ENTRIES} entries.`)
+    const known = new Map()
+    const { fields } = sections[section]
+    const assumed = Object.entries(fields).filter(([, kind]) => Array.isArray(kind))
+    for (const entry of entries) {
+      if (!isText(entry?.id, lengths.id)) throw Error(`Every entry of ${section} needs an "id".`)
+      if (known.has(entry.id)) throw Error(`${section} "${entry.id}" appears twice.`)
+      check(section, entry)
+      known.set(entry.id, { ...Object.fromEntries(assumed.map(([key, [first]]) => [key, first])), ...entry })
+    }
+    places.set(section, known)
+    lists.set(section, [...known.values()])
+  }
+  return {
+    name: data.project,
+    summary: data.summary ?? '',
+    list: (section) => lists.get(section),
+    get: (section, id) => (id === undefined ? undefined : places.get(section).get(id)),
+  }
+}
+
+/** @param {Entry} entry */
+export const nameOf = (entry) => entry.title ?? entry.text?.split('\n')[0].slice(0, 120) ?? entry.id

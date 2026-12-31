@@ -54,7 +54,7 @@ For a folder, file or class, the list covers everything inside it. The list only
 
 ## Filter relationships
 
-The map follows only `calls` at first, if it has any. Press **Filters** to add or replace types such as `imports` and `uses`. **Recorded evidence only** hides inferred links.
+At first the map follows what happens while a program runs: `calls` and, if the map has them, types such as `requests`, `queries`, `reads` and `writes`. Press **Filters** to add or replace types such as `imports` and `uses`. **Recorded evidence only** hides inferred links.
 
 ## Other tools
 

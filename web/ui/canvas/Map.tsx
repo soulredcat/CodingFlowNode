@@ -105,8 +105,9 @@ function Canvas({ m }: { m: MapState }) {
         tints,
         toggle,
         fresh,
+        work: m.work,
       }),
-    [scene, routes, colorBy, selectedId, highlight, hovered, stop, tints, toggle, fresh]
+    [scene, routes, colorBy, selectedId, highlight, hovered, stop, tints, toggle, fresh, m.work.marks]
   )
   const places = useMemo(
     () => new Map(scene.cards.map(({ id, x, y }) => [id, { x, y, width: scene.width, height: scene.size }])),

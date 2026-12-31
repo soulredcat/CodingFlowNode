@@ -33,7 +33,8 @@
     },
     "files": [
       "build/web/**",
-      "desktop/**/*.cjs"
+      "desktop/**/*.cjs",
+      "desktop/bridge/flow.mjs"
     ],
     "extraResources": [
       {
@@ -43,6 +44,10 @@
       {
         "from": "desktop/bridge/client.cjs",
         "to": "bin/cfn-mcp"
+      },
+      {
+        "from": "desktop/bridge/project",
+        "to": "bin/project"
       },
       {
         "from": "LICENSE",

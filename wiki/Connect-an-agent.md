@@ -21,6 +21,8 @@ Add the client to your agent's MCP settings. Most agents use this form:
 
 If you run from source, use the full path to `desktop/bridge/client.cjs` instead.
 
+With the path of a project file as a second argument, the same client also manages goals, tasks and notes. See [Work with agents](Work-with-agents.md).
+
 ## Share a map
 
 1. Open the map and wait for **Integrity verified**.
@@ -39,7 +41,7 @@ Access continues when the file of the map changes, so an agent can write a new v
 | `map_status` | Handle, revision and coverage. The agent starts here. |
 | `search_symbols` | Symbols by name, path, ID or tag |
 | `symbol_detail` | One symbol |
-| `neighbors` | Direct callers or calls |
+| `neighbors` | Direct callers or calls, including requests to endpoints and queries |
 | `trace_path` | The shortest route between two symbols |
 | `impact` | Everything that may be affected by a change: callers at any distance, nearest first, with their total number |
 
@@ -49,4 +51,4 @@ Long answers come in pages. The agent passes `more` as `after` to read on.
 
 Two clients can connect at once. Each can send 60 requests per minute, and one sharing session returns at most 1 MiB.
 
-Next: [Troubleshooting](Troubleshooting.md)
+Next: [Work with agents](Work-with-agents.md)

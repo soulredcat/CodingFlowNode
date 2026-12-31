@@ -3,6 +3,7 @@ import type { Tint } from '../../../domain/routes'
 import type { Box } from '../routing/paths'
 import { pointOn, type Wire, type Wires } from './links'
 import type { Plan, Tile, Zone } from './pack'
+import { drawRings, type Ring } from './rings'
 
 type Ink = (color: string) => string
 export type Tints = { levels: Map<string, Tint>; symbols: Map<string, Tint> }
@@ -61,7 +62,7 @@ export function drawMap(
   size: { width: number; height: number },
   ink: Ink,
   focus?: Focus,
-  fresh?: ReadonlySet<string>
+  rings: Ring[] = []
 ) {
   const [text, muted, panel, bg] = ['--text', '--sub', '--panel', '--bg'].map((name) => ink(`var(${name})`))
   const screen = { x: -x / zoom, y: -y / zoom, width: size.width / zoom, height: size.height / zoom }
@@ -176,21 +177,8 @@ export function drawMap(
     ctx.fillText(zone.total.toLocaleString(), start + used, zone.y + zone.bar / 2)
   }
   if (focus) drawFocus(ctx, plan, wires, zoom, ink, focus, close)
-  // What the last version of the file added gets a ring that is visible at any size.
   ctx.globalAlpha = 1
-  ctx.strokeStyle = text
-  ctx.lineWidth = 2.2 / zoom
-  if (fresh?.size)
-    for (const tile of plan.tiles) {
-      if (!fresh.has(tile.node.id) || !visible(tile)) continue
-      const gap = 2.5 / zoom
-      box(
-        { x: tile.x - gap, y: tile.y - gap, width: tile.width + 2 * gap, height: tile.height + 2 * gap },
-        7 + gap
-      )
-      ctx.stroke()
-    }
-  ctx.globalAlpha = 1
+  drawRings(ctx, rings, zoom, visible, ink)
 }
 
 function drawFocus(

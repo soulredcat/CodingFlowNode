@@ -13,7 +13,7 @@ type Side = {
 
 // The shortest route from one symbol to another, searched from both ends at once. The native reader has to choose
 // the same route, so the order of the IDs decides between equal ones.
-export function trace({ all, get, edges }: Items, id: string, target: string): Answer {
+export function trace({ all, get, edges }: Items, id: string, target: string, depth = 0): Answer {
   if (!target) throw Error('Choose a destination.')
   const a = empty()
   const start = owned({ all, get }, id)
@@ -38,8 +38,9 @@ export function trace({ all, get, edges }: Items, id: string, target: string): A
     const near = side(start, 'from', 'to')
     const far = side(goal, 'to', 'from')
     for (let step = 0; near.edge.length && far.edge.length; step++) {
-      if (step === STEPS) {
-        a.partial = true
+      if (step === Math.min(depth || STEPS, STEPS)) {
+        // A chosen distance is a question of its own, and this is its answer.
+        a.partial = !depth
         break
       }
       const [grown, other] = near.edge.length <= far.edge.length ? [near, far] : [far, near]

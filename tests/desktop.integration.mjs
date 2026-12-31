@@ -229,3 +229,76 @@ test('desktop opens JSON and follows files that change', { timeout: 60000 }, asy
     assert.deepEqual(left, [], 'private copies are removed')
   }
 })
+
+test('desktop shows the plan beside a map while agents change it', { timeout: 60000 }, async () => {
+  const home = mkdtempSync(join(tmpdir(), 'cfn-plan-'))
+  const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, 'config') }
+  const map = join(home, 'shop.json')
+  const plan = join(home, 'shop.project.json')
+  const nodes = [{ id: 'main()', label: 'main()', type: 'function', tags: ['entry'] }]
+  writeFileSync(map, JSON.stringify({ version: 1, project: 'shop', nodes, edges: [] }))
+  let app = await launch(env, map)
+  try {
+    let page = await app.firstWindow()
+    page.setDefaultTimeout(10000)
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    const tab = () => page.locator('header').getByRole('button', { name: 'Project' })
+    await page.getByText('Integrity verified').waitFor()
+    await tab().click()
+    await page.locator('.welcome').waitFor()
+    // Pressing the button would replace what the person at this computer has copied.
+    const states = await page.evaluate(async () => {
+      const ask = async (name) => (await navigator.permissions.query({ name })).state
+      return [await ask('clipboard-write'), await ask('clipboard-read')]
+    })
+    assert.deepEqual(states, ['granted', 'denied'])
+    const copied = await page.locator('.snippet pre').first().textContent()
+    const { command, args, env: extra } = JSON.parse(copied).mcpServers.codingflownode
+    assert.equal(args.at(-1), plan)
+
+    // The copied settings start the tools as they are.
+    const client = spawn(command, args, { env: { ...env, ...extra }, stdio: ['pipe', 'pipe', 'inherit'] })
+    const lines = createInterface({ input: client.stdout })
+    let seq = 0
+    const ask = async (method, params) => {
+      const receive = once(lines, 'line', { signal: AbortSignal.timeout(5000) })
+      client.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: ++seq, method, params }) + '\n')
+      const { result } = JSON.parse((await receive)[0])
+      assert.ok(result && !result.isError, JSON.stringify(result))
+      return result
+    }
+    const call = (name, fields) => ask('tools/call', { name, arguments: fields })
+    await ask('initialize', { protocolVersion: '2025-11-25', clientInfo: { name: 'helper' } })
+    await call('project_save', { part: 'tasks', fields: { title: 'Write it', nodes: ['main()'] } })
+    await page.locator('.lead').filter({ hasText: '0 of 1 tasks done' }).waitFor()
+    await call('task_claim', {})
+    await page.locator('.panel').filter({ hasText: 'In progress' }).locator('.line').waitFor()
+    await page.locator('header').getByRole('button', { name: 'Nodes' }).click()
+    await page.locator('.work-mark').filter({ hasText: 'helper' }).waitFor()
+    client.stdin.end()
+    await once(client, 'exit')
+
+    // A version that cannot be read leaves the last one on screen.
+    const good = readFileSync(plan, 'utf8')
+    writeFileSync(plan, good.slice(0, 60))
+    await tab().click()
+    await page.getByRole('alert').filter({ hasText: 'last good version' }).waitFor()
+    await page.locator('.lead').filter({ hasText: '0 of 1 tasks done' }).waitFor()
+    writeFileSync(plan, good)
+    await page.getByRole('alert').waitFor({ state: 'detached' })
+    assert.deepEqual(errors, [])
+    await app.close()
+
+    // The plan alone opens too, also before there is a map.
+    rmSync(map)
+    app = await launch(env, plan)
+    page = await app.firstWindow()
+    page.setDefaultTimeout(10000)
+    await page.locator('.lead').filter({ hasText: '0 of 1 tasks done' }).waitFor()
+    assert.equal(readFileSync(plan, 'utf8'), good)
+  } finally {
+    await app.close()
+    rmSync(home, { recursive: true, force: true })
+  }
+})

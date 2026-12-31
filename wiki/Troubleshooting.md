@@ -14,6 +14,8 @@
 | Duplicate symbol ID | Two nodes share the `id` that follows the message. |
 | Invalid group path | A part of `group` is empty, as in `engine//cache`. |
 | The folder hierarchy contains a cycle | A `parent` chain leads back to itself. |
+| tasks "task4": status must be one of … | An entry of the project file has a wrong value. The message names the part, the entry and the field. |
+| The last good version is shown | The project file cannot be read right now. Correct it, and the view continues. |
 | Reader requires Linux Landlock ABI 4 | Use kernel 6.7 or newer with Landlock enabled. |
 | No recorded route in this direction | Press **Reverse** or allow more types under **Filters**. |
 | Partial result | The answer was too large. Use fewer steps or filters, or read the lists in the details panel. |
@@ -32,6 +34,10 @@
 **Opening a large map uses the whole processor for a moment.** The app checks the file and reads it with every core, so the map appears sooner. Your first view does not wait for the check.
 
 **The app uses the processor while I only look at a map.** The moving beads need a little power all the time. Pause them next to the zoom controls.
+
+**The Project view stays empty.** The project file has to lie next to the map, with the same name and the ending `.project.json`. See [Work with agents](Work-with-agents.md#set-up).
+
+**An agent does not see the project tools.** Check that the second argument in its MCP settings is the full path of the project file, and start the agent again.
 
 **I do not see the Groups choice.** No symbol in the current view has a `group`. See [Name your own groups](Groups.md#name-your-own-groups).
 

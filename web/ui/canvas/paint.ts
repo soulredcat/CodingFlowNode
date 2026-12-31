@@ -1,6 +1,7 @@
 import { MarkerType, type Edge, type Node } from '@xyflow/react'
 import { titleOf } from '../../domain/groups'
 import { linkTone, type Route, type ColorMode, type Tint } from '../../domain/routes'
+import type { Mark, Work } from '../../domain/work'
 import type { Scene, SceneCard } from './layout'
 
 type Look = {
@@ -14,13 +15,14 @@ type Look = {
   toggle: (id: string) => void
   // What the last version of the file added.
   fresh: ReadonlySet<string>
+  work: Work
 }
 
 const common = <T>(values: T[], mixed: T) => (values.every((value) => value === values[0]) ? values[0] : mixed)
 export const nameOf = ({ symbol, folded }: SceneCard) => symbol?.label ?? titleOf(folded!.names, 3)
 
 export function paint(scene: Scene, routes: Map<string, Route>, look: Look) {
-  const { mode, selected, highlight, hovered, stop, tints, toggle, fresh } = look
+  const { mode, selected, highlight, hovered, stop, tints, toggle, fresh, work } = look
   const ids = new Map(scene.cards.map(({ id }, i) => [id, 's' + i]))
   const names = new Map(scene.cards.map((card) => [card.id, nameOf(card)]))
   const lit = new Map(
@@ -41,6 +43,14 @@ export function paint(scene: Scene, routes: Map<string, Route>, look: Look) {
     const own = symbols.map((n) => routes.get(n.id)!)
     const active = symbols.some((n) => n.id === selected)
     const added = symbols.some((n) => fresh.has(n.id))
+    // A folded group stands for all of its symbols.
+    const marks = symbols.flatMap((n) => work.marks.get(n.id) ?? [])
+    const mark: Mark | undefined = marks.length
+      ? {
+          tasks: [...new Set(marks.flatMap((mark) => mark.tasks))],
+          issues: [...new Set(marks.flatMap((mark) => mark.issues))],
+        }
+      : undefined
     const shared = {
       id: ids.get(id)!,
       className: highlight && !lit.get(id) ? 'route-muted' : '',
@@ -58,6 +68,8 @@ export function paint(scene: Scene, routes: Map<string, Route>, look: Look) {
           tint: tints.get(folded.id),
           active,
           added,
+          mark,
+          project: work.project,
           compact: scene.compact,
           toggle,
           stop: stop === id,
@@ -73,6 +85,8 @@ export function paint(scene: Scene, routes: Map<string, Route>, look: Look) {
         route: own[0],
         active,
         added,
+        mark,
+        project: work.project,
         compact: scene.compact,
         step: scene.steps ? own[0].rank + 1 : 0,
         stop: stop === id,

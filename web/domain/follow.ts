@@ -5,15 +5,19 @@ type Picker = { showOpenFilePicker?: (options: object) => Promise<Handle[]> }
 export const canFollow = () => !!(window as Picker).showOpenFilePicker
 
 // Ask for a file. The answer is empty when the dialog was closed.
-export async function pick(): Promise<Handle | undefined> {
+export async function pick(): Promise<Handle[]> {
   const types = [{ description: 'Code map', accept: { 'application/json': ['.json'] } }]
   try {
-    return (await (window as Picker).showOpenFilePicker!({ types }))[0]
+    return await (window as Picker).showOpenFilePicker!({ types, multiple: true })
   } catch (error) {
-    if ((error as Error).name === 'AbortError') return
+    if ((error as Error).name === 'AbortError') return []
     throw error
   }
 }
+
+// The project file of a map: shop.json has shop.project.json.
+export const isProject = (name: string) => name.toLowerCase().endsWith('.project.json')
+export const baseOf = (name: string) => name.replace(/(\.project)?\.\w+$/i, '')
 
 // The handle has to be requested while the drop is still being handled.
 export async function dropped(item: DataTransferItem): Promise<Handle | undefined> {

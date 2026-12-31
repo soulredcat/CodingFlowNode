@@ -13,6 +13,9 @@ import {
   FileText,
   Globe,
   FunctionSquare,
+  Webhook,
+  Database,
+  type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Answer, SymbolNode } from '../../domain/model'
@@ -21,26 +24,23 @@ import type { MapState } from '../../domain/useMap'
 // Height of one row in the tree, matching .branch.
 const line = 28
 
+const icons: Record<string, LucideIcon> = {
+  function: FunctionSquare,
+  method: FunctionSquare,
+  class: Braces,
+  struct: Braces,
+  interface: Braces,
+  folder: Folder,
+  file: FileCode2,
+  doc: FileText,
+  external: Globe,
+  endpoint: Webhook,
+  table: Database,
+  group: Boxes,
+}
 export function Kind({ node, expanded = false }: { node: SymbolNode; expanded?: boolean }) {
-  const Icon =
-    node.type === 'function'
-      ? FunctionSquare
-      : node.type === 'class'
-        ? Braces
-        : node.type === 'folder'
-          ? expanded
-            ? FolderOpen
-            : Folder
-          : node.type === 'file'
-            ? FileCode2
-            : node.type === 'doc'
-              ? FileText
-              : node.type === 'external'
-                ? Globe
-                : node.type === 'group'
-                  ? Boxes
-                  : Box
-  return <Icon className={node.type === 'function' ? 'mint' : ''} />
+  const Icon = expanded && node.type === 'folder' ? FolderOpen : (icons[node.type] ?? Box)
+  return <Icon className={['function', 'method'].includes(node.type) ? 'mint' : ''} />
 }
 export function Tree({ m }: { m: MapState }) {
   const {

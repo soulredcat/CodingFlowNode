@@ -1,22 +1,13 @@
 const { randomUUID } = require('node:crypto')
 const { execFile } = require('node:child_process')
-const { mkdtempSync, rmSync, unwatchFile, watchFile } = require('node:fs')
+const { existsSync, mkdtempSync, rmSync, unwatchFile, watchFile, writeFileSync } = require('node:fs')
 const { lstat, open } = require('node:fs/promises')
 const { setPriority } = require('node:os')
-const { join } = require('node:path')
+const { basename, join } = require('node:path')
+const { baseOf, isProject } = require('../bridge/project/place.cjs')
+const { pause, settled, stampOf } = require('./files.cjs')
+const { ProjectFile } = require('./project.cjs')
 const { Reader } = require('./reader.cjs')
-
-const pause = (time) => new Promise((done) => setTimeout(done, time))
-
-// Changes whenever a file is written again or replaced. A missing file has none.
-async function stampOf(path) {
-  try {
-    const { dev, ino, size, mtimeNs, ctimeNs } = await lstat(path, { bigint: true })
-    return [dev, ino, size, mtimeNs, ctimeNs].join()
-  } catch {
-    return ''
-  }
-}
 
 async function isPacked(path) {
   const info = await lstat(path).catch(() => undefined)
@@ -31,6 +22,12 @@ async function isPacked(path) {
   }
 }
 
+// The map that belongs to a file. A project may have none yet, and then the usual name is where it will appear.
+const mapOf = (path) =>
+  isProject(path)
+    ? (['.cfn', '.json', '.scip'].map((end) => baseOf(path) + end).find(existsSync) ?? baseOf(path) + '.json')
+    : path
+
 // The file behind the open map. It is read again whenever it changes. A packed map is read in place, any other
 // file through a packed copy that only this app uses.
 class Document {
@@ -39,7 +36,8 @@ class Document {
   closed = false
 
   constructor(binary, cache, path, notify) {
-    Object.assign(this, { binary, cache, path, notify })
+    Object.assign(this, { binary, cache, path: mapOf(path), notify, optional: isProject(path) })
+    this.project = new ProjectFile(path, () => notify(undefined, true))
   }
   get meta() {
     return this.reader.meta
@@ -47,8 +45,13 @@ class Document {
   get audit() {
     return this.reader.audit
   }
+  get name() {
+    return this.stamp ? basename(this.path) : this.project.state.name
+  }
 
   async open() {
+    await this.project.open()
+    if (this.optional && !this.project.stamp) throw Error('The file does not exist.')
     await this.load(await stampOf(this.path))
     this.changed = () => void this.update()
     watchFile(this.path, { interval: 1000, persistent: false }, this.changed)
@@ -57,12 +60,17 @@ class Document {
   }
 
   async load(stamp) {
-    const packed = await isPacked(this.path)
+    const absent = this.optional && !stamp
+    const packed = !absent && (await isPacked(this.path))
     const folder = packed ? undefined : mkdtempSync(join(this.cache, 'map-'))
     let reader
     try {
       const path = packed ? this.path : join(folder, 'map.cfn')
-      if (!packed) await this.pack(path)
+      if (absent) {
+        const map = { version: 1, project: basename(baseOf(this.path)), nodes: [], edges: [] }
+        writeFileSync(join(folder, 'map.json'), JSON.stringify(map))
+        await this.pack(join(folder, 'map.json'), path)
+      } else if (!packed) await this.pack(this.path, path)
       if (this.closed) throw Error('Map closed.')
       reader = await Reader.open(this.binary, path, (source, error) => void this.report(source, error))
       if (reader.closed) throw Error('The map failed validation.')
@@ -79,11 +87,11 @@ class Document {
     if (last.folder) rmSync(last.folder, { recursive: true, force: true })
   }
 
-  pack(target) {
+  pack(source, target) {
     return new Promise((resolve, reject) => {
       this.packer = execFile(
         this.binary,
-        [this.path, target],
+        [source, target],
         { env: { LANG: 'C.UTF-8' }, windowsHide: true, maxBuffer: 1024 * 1024 },
         (error, _, detail) => {
           const reason = detail.trim().replace(/^Map error: /, '')
@@ -96,19 +104,6 @@ class Document {
     })
   }
 
-  // Writers often need several steps. Continue once the file has not changed for a moment.
-  async settled() {
-    let last = await stampOf(this.path)
-    for (let missing = 0; !this.closed && missing < 40;) {
-      await pause(250)
-      const now = await stampOf(this.path)
-      if (now && now === last) return now
-      missing = now ? 0 : missing + 1
-      last = now
-    }
-    return ''
-  }
-
   update() {
     this.updating ??= this.renew().finally(() => (this.updating = undefined))
     return this.updating
@@ -116,7 +111,7 @@ class Document {
 
   async renew() {
     for (;;) {
-      const stamp = await this.settled()
+      const stamp = await settled(this.path, () => this.closed)
       if (this.closed || !stamp || stamp === this.stamp) return
       try {
         await this.load(stamp)
@@ -170,6 +165,7 @@ class Document {
   close() {
     this.closed = true
     if (this.changed) unwatchFile(this.path, this.changed)
+    this.project.close()
     this.packer?.kill()
     this.reader?.close()
     if (this.folder) rmSync(this.folder, { recursive: true, force: true })

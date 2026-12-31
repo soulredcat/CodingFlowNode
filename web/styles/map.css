@@ -129,7 +129,7 @@
   display: flex;
   padding: 0 10px;
 }
-[data-far='true'] .card :is(.route-role, span, .lucide, strong em) {
+[data-far='true'] .card :is(.route-role, span, .lucide, strong em):not(.work-mark *) {
   display: none;
 }
 [data-far='true'] .card strong wbr {

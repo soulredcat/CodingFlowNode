@@ -14,6 +14,7 @@ function endpoint() {
 }
 
 async function share(map, window, expire) {
+  const { flowOf } = await import('./flow.mjs')
   const { dialog } = require('electron')
   const clients = new Set()
   let revoked = false,
@@ -67,6 +68,8 @@ async function share(map, window, expire) {
         if (++used > 60 || remaining <= 0) throw Error()
         const meta = map.meta
         const base = { handle, revision: meta.revision, coverage: meta.coverage }
+        const flow = flowOf(meta.kinds)
+        const kinds = flow.length ? flow : ['calls']
         if (name === 'map_status') reply = base
         else {
           if (args.handle !== handle) throw Error()
@@ -79,7 +82,7 @@ async function share(map, window, expire) {
           }[name]
           if (typeof op !== 'string') throw Error()
           const { text = '', id = '', direction = 'in', depth = 0, target = '', after = '', exact = false } = args
-          const query = { op, text, id, direction, depth, target, after, exact, planned: false, kinds: ['calls'] }
+          const query = { op, text, id, direction, depth, target, after, exact, planned: false, kinds }
           // A reply holds less than a page of the app.
           if (name === 'impact') query.room = 20000
           if (name === 'trace_path' && !target) throw Error()

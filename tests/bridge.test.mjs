@@ -45,5 +45,6 @@ test('unapproved reads and unknown arguments are denied', () => {
     ],
   ])
   assert.equal(status.result.isError, true)
-  assert.equal(invalid.error.code, -32600)
+  assert.equal(invalid.result.isError, true)
+  assert.match(invalid.result.content[0].text, /Unknown: path/)
 })

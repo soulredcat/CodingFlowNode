@@ -179,7 +179,7 @@ export async function preview(file: File): Promise<{ session: Session; query: So
     }
     if (q.op === 'trace') {
       if (!nodes.has(q.target!) || !visible(nodes.get(q.target!)!)) throw Error(unavailable)
-      Object.assign(a, trace(scope, id, q.target!))
+      Object.assign(a, trace(scope, id, q.target!, q.depth))
       return enclose()
     }
     if (q.op === 'impact') {

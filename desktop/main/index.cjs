@@ -1,12 +1,15 @@
 const { app, BrowserWindow, dialog, ipcMain, Menu, session } = require('electron')
 const { mkdirSync, rmSync } = require('node:fs')
-const { join, resolve, basename } = require('node:path')
+const { join, resolve } = require('node:path')
 const { pathToFileURL, fileURLToPath } = require('node:url')
 const { Document } = require('./document.cjs')
 const { share } = require('../bridge/server.cjs')
 
 const root = join(__dirname, '../..')
 const binary = app.isPackaged ? join(process.resourcesPath, 'bin/cfn-pack') : join(root, 'target/release/cfn-pack')
+const client = app.isPackaged
+  ? join(process.resourcesPath, 'bin/cfn-mcp')
+  : join(root, 'desktop/bridge/client.cjs')
 const page = pathToFileURL(join(root, 'build/web/index.html')).href
 // Only one instance runs for each profile, so whatever is left here belongs to an earlier one.
 const cache = join(app.getPath('userData'), 'open-maps')
@@ -23,6 +26,7 @@ function send(message) {
 function snapshot() {
   if (!active) return { map: null }
   return {
+    project: project(),
     map: {
       id: active.id,
       follows: true,
@@ -30,10 +34,14 @@ function snapshot() {
       updated: active.updated,
       meta: active.meta,
       audit: active.audit,
-      name: basename(active.path),
+      name: active.name,
       sharing: !!sharing,
     },
   }
+}
+// The path lets an agent find the project file that this window shows.
+function project() {
+  return { ...active.project.state, setup: { command: 'node', args: [client, active.project.path] } }
 }
 function revoke() {
   sharing?.close()
@@ -56,8 +64,9 @@ async function open(path) {
   opening?.close()
   send({ ...snapshot(), loading: true })
   const file = path.startsWith('file://') ? fileURLToPath(path) : resolve(path)
-  const document = new Document(binary, cache, file, (error) => {
+  const document = new Document(binary, cache, file, (error, work) => {
     if (document !== active) return
+    if (work) return send({ project: project() })
     if (document.closed) {
       revoke()
       active = undefined
@@ -127,8 +136,10 @@ async function launch() {
   rmSync(cache, { recursive: true, force: true })
   mkdirSync(cache, { recursive: true, mode: 0o700 })
   Menu.setApplicationMenu(null)
-  session.defaultSession.setPermissionRequestHandler((_, __, reply) => reply(false))
-  session.defaultSession.setPermissionCheckHandler(() => false)
+  // The copy buttons write plain text. Nothing else is allowed, reading the clipboard included.
+  const allowed = (permission) => permission === 'clipboard-sanitized-write'
+  session.defaultSession.setPermissionRequestHandler((_, permission, reply) => reply(allowed(permission)))
+  session.defaultSession.setPermissionCheckHandler((_, permission) => allowed(permission))
   session.defaultSession.webRequest.onBeforeRequest(
     { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
     (_, done) => done({ cancel: true })
@@ -217,15 +228,12 @@ async function launch() {
     }
     sharing = grant
     send(snapshot())
-    const cli = app.isPackaged
-      ? join(process.resourcesPath, 'bin/cfn-mcp')
-      : join(root, 'desktop/bridge/client.cjs')
     await dialog.showMessageBox(window, {
       title: 'Connect a coding agent',
       message: 'Add a local stdio MCP server to your agent.',
       detail:
         'Command: node\nArgument: ' +
-        cli +
+        client +
         '\n\nKeep this window open until setup is complete. Access expires in 15 minutes.',
     })
   })

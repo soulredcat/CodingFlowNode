@@ -1,10 +1,20 @@
 import { useEffect, useState, useMemo, useRef } from 'react'
-import { empty, type Answer, type Query, type Source, type Session, type SymbolNode } from './model'
+import {
+  empty,
+  type Answer,
+  type ProjectSource,
+  type Query,
+  type Source,
+  type Session,
+  type SymbolNode,
+} from './model'
 import { useFresh, useRepair } from './versions'
 import { closedAround, hasNamedGroups, tintGroups, type Grouping, type TintMemory } from './groups'
 import { routeColors, type ColorMode, type Route } from './routes'
 import { remainders, unpack } from './full'
+import { flowOf } from '../../desktop/bridge/flow.mjs'
 import { waysBack, type Upstream } from './impact'
+import { keyOf, useWork, type Page, type Section } from './work'
 
 export function usePage(source: Source, query?: Query) {
   const key = JSON.stringify(query)
@@ -52,6 +62,11 @@ export function usePage(source: Source, query?: Query) {
   }
 }
 export type View = {
+  // The project mode shows a page and one of its entries. The map keeps its place meanwhile.
+  page: Page
+  entry: string
+  // Limits the project mode to one part of the map.
+  part: string
   id: string
   target: string
   inspect: string
@@ -65,16 +80,22 @@ export type View = {
   planned: boolean
   table: boolean
 }
-export function useMap(session: Session, source: Source) {
+export function useMap(session: Session, source: Source, file?: ProjectSource) {
   const meta = session.meta
+  const work = useWork(source, file)
+  const flow = useMemo(() => flowOf(meta.kinds), [meta.kinds.join('\n')])
   const initial: View = {
+    // A project can have a plan before it has any code.
+    page: !meta.nodes && work.project ? 'overview' : '',
+    entry: '',
+    part: '',
     id: '',
     inspect: '',
     target: '',
     mode: 'focus',
     direction: 'both',
     depth: 1,
-    kinds: meta.kinds.includes('calls') && meta.producer !== 'SCIP' ? ['calls'] : [],
+    kinds: meta.producer === 'SCIP' ? [] : flow,
     planned: false,
     exact: false,
     table: false,
@@ -102,17 +123,25 @@ export function useMap(session: Session, source: Source) {
   }
   const move = (delta: number) =>
     setHistory((h) => ({ ...h, position: Math.max(0, Math.min(h.views.length - 1, h.position + delta)) }))
+  // What happens on its own does not leave the project mode.
+  const pageAfter = (replace: boolean) => (replace ? view.page : '')
   const focus = (id: string, replace = false) => {
-    update({ id, mode: 'focus', target: '', inspect: '', depth: 1, direction: 'both' }, replace)
+    update(
+      { page: pageAfter(replace), id, mode: 'focus', target: '', inspect: '', depth: 1, direction: 'both' },
+      replace
+    )
     showInspector(window.innerWidth >= 880 || !replace)
     if (window.innerWidth < 1100) showTree(false)
   }
   const showProject = (replace = false) => {
-    update({ id: '', mode: 'project', target: '', inspect: '', depth: 1, direction: 'both' }, replace)
+    update(
+      { page: pageAfter(replace), id: '', mode: 'project', target: '', inspect: '', depth: 1, direction: 'both' },
+      replace
+    )
     if (window.innerWidth < 1100) showTree(false)
   }
   const showFull = (id = '') => {
-    update({ id, mode: 'full', target: '', inspect: '', table: false, depth: 1, direction: 'both' })
+    update({ page: '', id, mode: 'full', target: '', inspect: '', table: false, depth: 1, direction: 'both' })
     if (window.innerWidth < 1100) showTree(false)
   }
   // Leave the full map for the selected symbol, or else for the last other view.
@@ -150,6 +179,12 @@ export function useMap(session: Session, source: Source) {
   const graph = result.data
   const fresh = useFresh(source, result.key, result.loaded, graph)
   const lost = useRepair({ source, view, graph, symbol, pinned, setPinned, update, showProject })
+  // The project mode opens where it was left.
+  const lastPage = history.views.slice(0, history.position + 1).findLast(({ page }) => page)?.page ?? 'overview'
+  const openEntry = (section: Section, id: string, stay = false) => {
+    update({ page: stay ? view.page : section, entry: keyOf(section, id) }, stay && !!view.page)
+    showInspector(true)
+  }
   const [chosenGrouping, setGrouping] = useState<Grouping>('named')
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
   const named = useMemo(() => hasNamedGroups(graph), [graph])
@@ -177,28 +212,33 @@ export function useMap(session: Session, source: Source) {
   }, [graph, view.id])
   const impact = (start: string) =>
     update({
+      page: '',
       id: start,
       mode: 'impact',
       depth: 0,
       direction: 'in',
-      kinds: ['calls'],
+      kinds: flow.length ? flow : ['calls'],
       inspect: '',
       target: '',
       table: true,
     })
-  const trace = (destination: string) => update({ mode: 'trace', target: destination, inspect: '', table: false })
+  const trace = (destination: string) =>
+    update({ page: '', mode: 'trace', target: destination, inspect: '', table: false })
+  // The direct links from one part to another.
+  const showBetween = (from: string, to: string) =>
+    update({ page: '', id: from, target: to, mode: 'trace', kinds: [], exact: false, inspect: '', table: false })
   const isPartial = (kinds.length ? kinds : meta.kinds).some((kind) => meta.coverage[kind] !== 'full')
   const pin = (n: SymbolNode) =>
     setPinned((p) => (p.some((v) => v.id === n.id) ? p.filter((v) => v.id !== n.id) : [...p, n]))
   const changeScope = () => {
     const mode = view.mode === 'full' ? 'full' : 'focus'
-    update({ planned: !planned, id: '', target: '', inspect: '', mode, depth: 1, direction: 'both' })
+    update({ page: '', planned: !planned, id: '', target: '', inspect: '', mode, depth: 1, direction: 'both' })
   }
   // On the full map a symbol is selected in place. Everywhere else it becomes the focus.
   const open = (id: string) => {
     const here = [...graph.nodes, ...graph.areas].some((n) => n.id === id)
     // The full map flies there, and going back returns to the previous place.
-    if (view.mode === 'full' && !view.table && here) update({ inspect: id }, view.inspect === id)
+    if (view.mode === 'full' && !view.table && here) update({ page: '', inspect: id }, view.inspect === id)
     else focus(id)
   }
   return {
@@ -216,6 +256,7 @@ export function useMap(session: Session, source: Source) {
     showMap,
     open,
     trace,
+    showBetween,
     impact,
     changeScope,
     roots,
@@ -225,6 +266,10 @@ export function useMap(session: Session, source: Source) {
     graph,
     fresh,
     lost,
+    work,
+    flow,
+    lastPage,
+    openEntry,
     ways,
     routes,
     colorBy,

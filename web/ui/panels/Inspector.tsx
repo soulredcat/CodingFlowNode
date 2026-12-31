@@ -18,6 +18,7 @@ import { usePage, type MapState } from '../../domain/useMap'
 import { Kind } from './Tree'
 import { CallTree } from './CallTree'
 import { Contents, Outside, Related } from './Links'
+import { Working } from './Working'
 
 function Project({ m }: { m: MapState }) {
   const { project, nodes, edges } = m.meta
@@ -160,6 +161,7 @@ function Details({ m }: { m: MapState }) {
           {pinned ? 'Unpin' : 'Pin'}
         </button>
       </div>
+      <Working m={m} id={active} />
       {n.children && <Contents key={n.id} m={m} n={n} />}
       {holds ? (
         <Outside m={m} node={n} />

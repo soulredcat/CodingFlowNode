@@ -24,4 +24,5 @@ CodingFlowNode shows code as a map. Every box is a symbol, such as a function, a
 | Find out who calls a function, or what a change may affect | [Follow the code](Follow-the-code.md) |
 | Make a map of my own project | [Create a map](Create-a-map.md) |
 | Let an AI agent read the map | [Connect an agent](Connect-an-agent.md) |
+| Plan a project and see what several coding agents do | [Work with agents](Work-with-agents.md) |
 | Fix a problem or look up a shortcut | [Troubleshooting](Troubleshooting.md) |

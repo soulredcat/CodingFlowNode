@@ -85,6 +85,8 @@ Choose what the colors of the boxes and lines mean with the palette menu above t
 | **File** | One color for each source file. |
 | **Group** | One color for each [main group](Groups.md). |
 
+A blue mark on a box shows that an agent works on it, and a red one shows an open issue. Both come from the [project file](Work-with-agents.md#the-plan-on-the-map).
+
 Click an entry in the legend to highlight only those boxes. Click it again to show everything. Colors repeat when a map has more than nine files or main groups.
 
 ## When something is missing

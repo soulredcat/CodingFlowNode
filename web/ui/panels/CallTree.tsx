@@ -45,14 +45,14 @@ function CallDialog({ m, root, close }: { m: MapState; root: SymbolNode; close: 
   const page = usePage(m.source, {
     op: 'neighbors',
     direction: 'out',
-    kinds: ['calls'],
+    kinds: m.flow,
     id: node.id,
     planned,
     exact,
   })
   const current = detail.data.nodes[0] ?? node
   const visited = new Map(steps.map((s, i) => [s.node.id, i]))
-  const incomplete = m.meta.coverage.calls !== 'full' || !!m.meta.droppedEdges
+  const incomplete = m.flow.some((kind) => m.meta.coverage[kind] !== 'full') || !!m.meta.droppedEdges
   const jump = (i: number) => setSteps(steps.slice(0, i + 1))
   useEffect(() => {
     const element = dialog.current!

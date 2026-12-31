@@ -71,7 +71,7 @@ The desktop app opens `.scip` files, and `cfn-pack index.scip project.cfn` packs
 | Field | Required | Content |
 |---|---|---|
 | `id` | Yes | Unique name. Use the path and symbol, never the line number, because lines move. |
-| `type` | Yes | `folder`, `file`, `class`, `function`, `doc` or `external`. Other values are accepted. |
+| `type` | Yes | `folder`, `file`, `class`, `function`, `endpoint`, `table`, `doc` or `external`. Other values are accepted. |
 | `label` | Yes | Short text on the box |
 | `parent` | No | `id` of the folder, file or class around it, to any depth |
 | `group` | No | Named group such as `engine/cache`. See [Groups](Groups.md). |
@@ -87,7 +87,7 @@ Leave out optional fields that you do not know. Do not write `null`.
 | Field | Required | Content |
 |---|---|---|
 | `from`, `to` | Yes | `id` of the caller and of the symbol it calls |
-| `type` | Yes | `calls`, `imports`, `uses`, `reads`, `writes`, `references` or your own |
+| `type` | Yes | `calls`, `requests`, `queries`, `reads`, `writes`, `imports`, `uses`, `references` or your own |
 | `evidence` | No | `"exact"` when confirmed, `"inferred"` when concluded |
 | `label` | No | Note for one call, such as `Line 34 · Load settings` |
 
@@ -95,6 +95,7 @@ Leave out optional fields that you do not know. Do not write `null`.
 
 - **Never put secrets in a map.** Everything in the file can be read by anyone who has it.
 - Tag the main function with `entry`, so the map opens there.
+- For several apps in one repository, make one map with a folder for each app. Give each address of a server a node such as `POST /orders` with the type `endpoint`, and link the code that asks for it with `requests`. The map then shows how the apps depend on each other.
 - Write one edge for each call site. The map merges them and shows the count.
 - Write short summaries. They help more than anything else when someone reads the map later.
 - Create the whole file again after the code changes. This also removes symbols that no longer exist.

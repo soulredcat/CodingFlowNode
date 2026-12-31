@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// An MCP server for coding agents. It asks the open app about its code map. With the path of a map or a project
+// file it also manages the goals, tasks and notes of that project, for which the app does not have to run.
+//   cfn-mcp [path] [--as name]
 const { connect } = require('node:net')
 const { homedir } = require('node:os')
 const { join } = require('node:path')
@@ -7,6 +10,8 @@ const { createInterface } = require('node:readline')
 const serverInfo = { name: 'codingflownode', version: '0.1.0' }
 const capabilities = { tools: {} }
 const versions = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
+const args = process.argv.slice(2)
+const as = args.includes('--as') ? args.splice(args.indexOf('--as'), 2)[1] : undefined
 const string = { type: 'string' }
 const fields = {
   handle: string,
@@ -32,7 +37,7 @@ function tool(name, description, required = [], optional = []) {
     outputSchema: { type: 'object', additionalProperties: true },
   }
 }
-const tools = [
+const mapTools = [
   tool('map_status', 'Get the approved read-only revision, coverage and handle. Start here.'),
   tool(
     'search_symbols',
@@ -55,7 +60,54 @@ const tools = [
     ['depth', 'exact', 'after']
   ),
 ]
-let socket, resolveReply, rejectReply
+let socket, resolveReply, rejectReply, handle
+let name = as || 'Agent'
+let project
+
+async function projectTools() {
+  if (!args[0]) return
+  if (!project) {
+    const { open, tools } = await import('./project/tools.mjs')
+    project = { ...open(args[0], name, readMap), tools }
+  }
+  return project
+}
+
+// The links around some symbols, once the user has approved access to the open map.
+async function readMap(ids) {
+  const found = {}
+  for (const id of ids.slice(0, 5)) {
+    if (!socket || !handle) break
+    const [near, all] = [
+      await request('neighbors', { handle, id, direction: 'in' }),
+      await request('impact', { handle, id }),
+    ]
+    if (near.error || all.error) continue
+    found[id] = {
+      callers: near.edges.slice(0, 15).map((edge) => edge.from),
+      potential_impact: all.reach.total,
+    }
+  }
+  return found
+}
+
+// What is wrong with the arguments of a tool. The model can correct them itself when it learns about it.
+function fault({ required, properties }, given) {
+  const missing = required.filter((key) => given[key] === undefined)
+  if (missing.length) return 'Missing: ' + missing.join(', ') + '.'
+  for (const [key, value] of Object.entries(given)) {
+    if (!Object.hasOwn(properties, key))
+      return `Unknown: ${key}. Use ${Object.keys(properties).join(', ') || 'nothing'}.`
+    const { type, enum: words } = properties[key]
+    if (words && !words.includes(value)) return `${key} must be one of ${words.join(', ')}.`
+    const actual = Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value
+    if (type && (type === 'integer' ? !Number.isInteger(value) : type !== actual))
+      return `${key} must be of type ${type}.`
+  }
+  return ''
+}
+const failed = (text) => ({ content: [{ type: 'text', text }], isError: true })
+
 function request(name, args) {
   return new Promise((ok, fail) => {
     resolveReply = ok
@@ -64,7 +116,7 @@ function request(name, args) {
       socket = connect(join(homedir(), '.local', 'run', 'codingflownode', 'agent.sock'))
       socket.on('error', () => socket?.destroy())
       socket.on('close', () => {
-        socket = undefined
+        socket = handle = undefined
         rejectReply?.(Error())
       })
       createInterface({ input: socket })
@@ -83,39 +135,54 @@ function request(name, args) {
   })
 }
 async function route({ method, params }) {
-  if (method === 'initialize')
+  if (method === 'initialize') {
+    if (!as) name = params.clientInfo?.title || params.clientInfo?.name || name
     return {
       serverInfo,
       capabilities,
       protocolVersion: versions.includes(params.protocolVersion) ? params.protocolVersion : versions[1],
+      ...(args[0] && {
+        instructions: 'Call project_start before you work on this project, and project_end at the end.',
+      }),
     }
+  }
   if (method === 'server/discover') return { serverInfo, capabilities, protocolVersions: versions }
   if (method === 'ping') return {}
-  if (method === 'tools/list') return { tools }
+  const work = await projectTools()
+  if (method === 'tools/list') return { tools: [...(work?.tools ?? []), ...mapTools] }
   if (method === 'tools/call') {
-    const spec = tools.find((t) => t.name === params.name)
-    const args = params.arguments ?? {}
-    if (
-      !spec ||
-      spec.inputSchema.required.some((k) => !(k in args)) ||
-      Object.keys(args).some((k) => !Object.hasOwn(spec.inputSchema.properties, k))
-    )
-      throw Error()
+    const given = params.arguments ?? {}
+    const known = (list) => list?.find((tool) => tool.name === params.name)
+    const spec = known(work?.tools) ?? known(mapTools)
+    if (!spec) return failed('Unknown tool: ' + params.name)
+    const wrong = fault(spec.inputSchema, given)
+    if (wrong) return failed(wrong)
+    if (known(work?.tools))
+      try {
+        return { content: [{ type: 'text', text: JSON.stringify(await work.call(params.name, given)) }] }
+      } catch (error) {
+        return failed(error.message)
+      }
     try {
-      const data = await request(params.name, args)
+      const data = await request(params.name, given)
+      handle = data.handle ?? handle
       return {
         content: [{ type: 'text', text: JSON.stringify(data) }],
         structuredContent: data,
         isError: !!data.error,
       }
     } catch {
-      return {
-        content: [{ type: 'text', text: 'Open CodingFlowNode, verify a map and enable agent access.' }],
-        isError: true,
-      }
+      return failed('Open CodingFlowNode, verify a map and enable agent access.')
     }
   }
   throw Error()
+}
+function leave() {
+  try {
+    project?.close()
+  } catch (error) {
+    console.error('The session could not be closed:', error.message)
+  }
 }
 async function main() {
   for await (const line of createInterface({ input: process.stdin })) {
@@ -131,6 +198,12 @@ async function main() {
       console.log(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32600, message: 'Invalid request' } }))
     }
   }
+  leave()
   socket?.end()
 }
-main()
+for (const signal of ['SIGTERM', 'SIGINT'])
+  process.on(signal, () => {
+    leave()
+    process.exit()
+  })
+void main()

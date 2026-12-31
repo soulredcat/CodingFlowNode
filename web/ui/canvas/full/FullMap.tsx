@@ -7,12 +7,14 @@ import type { MapState } from '../../../domain/useMap'
 import { useFlow } from '../flow/Flow'
 import { enter, fitPixels, palette, useLoop } from '../flow/loop'
 import { neighbor, reveal, stepOf, zoomOf } from '../keys'
+import { describeMark } from '../nodes/WorkMark'
 import { useSteady } from '../steady'
 import { Zoom } from '../Zoom'
 import { colorOf, drawBeads, drawMap, pickWires, type Focus, type Picture } from './draw'
 import { hit, isZone, members, wire } from './links'
 import { plan, type Tile, type Zone } from './pack'
 import { entrance, nearest, reachable } from './reach'
+import { useRings } from './rings'
 
 // The controls at the bottom left stay clear of the map.
 const fit = { padding: { x: '3%', top: '2%', bottom: '82px' }, minZoom: 0.02, maxZoom: 1.2 } as const
@@ -63,6 +65,7 @@ function Stage({
   const pointed = quiet ? '' : idOf(pointer!.item)
   const focus = useFocus(m, picture, pointed || chosen || view.inspect)
 
+  const rings = useRings(m, picture.plan)
   useLayoutEffect(() => {
     const element = canvas.current!
     ink.current = palette(element)
@@ -83,8 +86,8 @@ function Stage({
   useLayoutEffect(() => {
     const ctx = canvas.current!.getContext('2d')!
     enter(ctx, viewport)
-    drawMap(ctx, picture, viewport, sizeOf(canvas.current!), ink.current!, focus, m.fresh)
-  }, [picture, viewport.x, viewport.y, viewport.zoom, focus, redraw, m.fresh])
+    drawMap(ctx, picture, viewport, sizeOf(canvas.current!), ink.current!, focus, rings)
+  }, [picture, viewport.x, viewport.y, viewport.zoom, focus, redraw, rings])
 
   // Fit the map again after the grouping changed.
   const drawn = useRef({ picture, graph: m.graph })
@@ -240,6 +243,8 @@ function Stage({
         height: pointer.item.height * viewport.zoom,
       }
     : { x: (pointer?.x ?? 0) + 14, y: pointer?.y ?? 0, height: 12 }
+  const { marks, project } = m.work
+  const mark = pointer && marks.get(isZone(pointer.item) ? pointer.item.id : pointer.item.node.id)
   const name = pointer ? (isZone(pointer.item) ? pointer.item.title : pointer.item.node.label) : ''
   return (
     <div
@@ -247,6 +252,7 @@ function Stage({
       data-active={pointed || chosen || view.inspect || undefined}
       data-links={focus?.wires.length ?? wires.symbols.length}
       data-fresh={m.fresh.size || undefined}
+      data-work={rings[1].items.length || undefined}
       onDoubleClick={(event) => {
         if (!(event.target as Element).closest('.react-flow')) return
         const item = at(event)
@@ -315,6 +321,7 @@ function Stage({
         >
           <b>{name}</b>
           <small>{describe(pointer.item)}</small>
+          {mark && project && <small>{describeMark(mark, project)}</small>}
         </div>
       )}
       <Zoom flow={flow} options={fit} />

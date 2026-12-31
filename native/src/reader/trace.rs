@@ -30,6 +30,10 @@ pub fn trace(db: &Connection, q: &Query) -> Result<Answer> {
         if near.edge.is_empty() || far.edge.is_empty() {
             break;
         }
+        // A chosen distance is a question of its own, and nothing within it is its answer.
+        if q.depth > 0 && step >= q.depth {
+            break;
+        }
         if step == STEPS || near.before.len() + far.before.len() > SYMBOLS {
             a.partial = true;
             break;

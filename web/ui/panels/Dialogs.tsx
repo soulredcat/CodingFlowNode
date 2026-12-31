@@ -32,7 +32,10 @@ function SearchPanel({ m }: { m: MapState }) {
     return () => clearTimeout(timer)
   }, [text])
   const commands = [
-    { label: 'Switch to ' + (m.view.table ? 'map' : 'table'), run: () => m.update({ table: !m.view.table }) },
+    {
+      label: 'Switch to ' + (m.view.table ? 'map' : 'table'),
+      run: () => m.update({ page: '', table: !m.view.table }),
+    },
     { label: 'Full map', run: () => m.showFull() },
     { label: 'Project overview', run: () => m.showProject() },
     ...(m.view.id
@@ -165,7 +168,10 @@ function Filters({ m }: { m: MapState }) {
               kinds,
               exact,
               inspect: '',
-              ...(view.mode === 'impact' && (kinds.length !== 1 || kinds[0] !== 'calls') ? { mode: 'focus' } : {}),
+              // The impact of a change spreads along everything that runs.
+              ...(view.mode === 'impact' && [...kinds].sort().join() !== [...m.flow].sort().join()
+                ? { mode: 'focus' }
+                : {}),
             })
           }
         >
