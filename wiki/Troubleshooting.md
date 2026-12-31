@@ -20,7 +20,7 @@
 
 **The map still shows old code.** The app does not watch your project. Create the map again and press **Reload** under the file name.
 
-**The map is too busy.** Fold the groups, choose 1 step or switch to **Table**. The map draws at most 40 boxes and 80 lines.
+**The map is too busy.** Fold the groups, choose 1 step or switch to **Table**. The map draws at most 40 boxes and 80 lines. The [full map](Read-the-map.md#full-map) shows up to 3,000 symbols at once.
 
 **The lines do not move.** Press the play button next to the zoom controls. If there is no such button, your system asks apps for reduced motion.
 

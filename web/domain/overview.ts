@@ -1,6 +1,6 @@
 import { empty, isContainer, type Answer, type Query, type Relation, type SymbolNode } from './model'
 
-type Items = {
+export type Items = {
   all: SymbolNode[]
   get: (id: string) => SymbolNode
   // Relations and symbols that pass the current filters.

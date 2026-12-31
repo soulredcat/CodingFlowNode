@@ -45,7 +45,7 @@ function Project({ m }: { m: MapState }) {
 }
 
 export function Inspector({ m }: { m: MapState }) {
-  return m.view.mode === 'project' && !m.view.inspect ? <Project m={m} /> : <Details m={m} />
+  return ['project', 'full'].includes(m.view.mode) && !m.view.inspect ? <Project m={m} /> : <Details m={m} />
 }
 
 function Details({ m }: { m: MapState }) {
@@ -100,7 +100,7 @@ function Details({ m }: { m: MapState }) {
         </section>
       )}
       <div className="symbol">
-        <button className="parent" onClick={() => (n.parent ? m.focus(n.parent) : m.showProject())}>
+        <button className="parent" onClick={() => (n.parent ? m.open(n.parent) : m.showProject())}>
           <CornerUpLeft />
           {n.parent ? 'Go to parent' : 'Project overview'}
         </button>
@@ -139,6 +139,12 @@ function Details({ m }: { m: MapState }) {
           <button className="primary" onClick={() => m.impact(active)}>
             <GitBranch />
             Potential impact
+          </button>
+        )}
+        {holds && !(view.mode === 'full' && view.id === active) && (
+          <button className="wide" onClick={() => m.showFull(active)}>
+            <Boxes />
+            Full map of this part
           </button>
         )}
         {active !== view.id || view.mode !== 'focus' ? (

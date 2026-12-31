@@ -1,5 +1,5 @@
 import { ReactFlow, useReactFlow, ReactFlowProvider, useViewport } from '@xyflow/react'
-import { Minus, Plus, Maximize, ArrowRight, Repeat2, Pause, Play } from 'lucide-react'
+import { ArrowRight, Repeat2 } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { locationOf, plural, proof, pathTo, weigh, type SymbolNode, type Relation } from '../../domain/model'
 import type { Folded } from '../../domain/groups'
@@ -12,35 +12,11 @@ import { Link } from './Link'
 import { Flow, useFlow } from './flow/Flow'
 import { AreaBox } from './nodes/AreaBox'
 import { Card, FoldedCard } from './nodes/Card'
+import { Zoom } from './Zoom'
 
 const types = { card: Card, folded: FoldedCard, area: AreaBox }
 const linkTypes = { link: Link }
 type LinkData = { relations: Relation[]; title: string; tone: string }
-
-function Zoom({ flow }: { flow: ReturnType<typeof useFlow> }) {
-  const { zoomIn, zoomOut, fitView } = useReactFlow()
-  const { zoom } = useViewport()
-  return (
-    <div className="zoom">
-      <button title="Zoom out" onClick={() => zoomOut()}>
-        <Minus />
-      </button>
-      <span>{Math.round(zoom * 100)}%</span>
-      <button title="Zoom in" onClick={() => zoomIn()}>
-        <Plus />
-      </button>
-      <i />
-      <button title="Fit to screen" onClick={() => fitView({ padding: '6%', maxZoom: 1.2 })}>
-        <Maximize />
-      </button>
-      {flow.allowed && (
-        <button title={flow.on ? 'Pause flow' : 'Play flow'} onClick={flow.toggle}>
-          {flow.on ? <Pause /> : <Play />}
-        </button>
-      )}
-    </div>
-  )
-}
 
 // Text on a small map would be too small to read. Below this zoom the cards drop everything but the name,
 // and --read holds the size a name needs to appear 12 pixels tall on screen.
@@ -173,11 +149,17 @@ export function MapCanvas({ m }: { m: MapState }) {
   )
 }
 
+// A full map can load thousands of links. The filter searches all of them.
+const rows = 500
+
 export function Table({ m }: { m: MapState }) {
   const { view, graph } = m
-  const symbols = new Map(graph.nodes.map((n) => [n.id, n]))
+  const symbols = new Map([...graph.areas, ...graph.nodes].map((n) => [n.id, n]))
   const [filter, setFilter] = useState('')
   const filtered = (s: string) => s.toLowerCase().includes(filter.toLowerCase())
+  const matches = graph.edges.filter((e) =>
+    filtered([symbols.get(e.from)!.label, symbols.get(e.to)!.label, e.type, e.label].join(' '))
+  )
   const inspect = (id: string) => {
     m.update({ inspect: id }, true)
     m.showInspector(true)
@@ -248,10 +230,9 @@ export function Table({ m }: { m: MapState }) {
             </tr>
           </thead>
           <tbody>
-            {graph.edges.map((e) => {
+            {matches.slice(0, rows).map((e) => {
               const a = symbols.get(e.from)!,
                 b = symbols.get(e.to)!
-              if (!filtered([a.label, b.label, e.type, e.label].join(' '))) return null
               return (
                 <tr key={e.id} className={view.inspect === e.to ? 'highlight' : ''}>
                   <td>
@@ -288,7 +269,9 @@ export function Table({ m }: { m: MapState }) {
       <p>
         {view.mode === 'impact'
           ? plural(Math.max(0, graph.nodes.length - 1), 'potential caller') + ' loaded'
-          : plural(weigh(graph.edges), 'relationship') + ' loaded'}
+          : plural(weigh(graph.edges), 'relationship') +
+            ' loaded' +
+            (matches.length > rows ? ` · Showing the first ${rows} rows. Use the filter to find others.` : '')}
       </p>
     </div>
   )

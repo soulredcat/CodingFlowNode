@@ -11,6 +11,7 @@ import {
   CircleCheck,
   Table2,
   Workflow,
+  Boxes,
   SlidersHorizontal,
   AlertCircle,
   Bot,
@@ -25,6 +26,7 @@ import { Inspector } from './panels/Inspector'
 import { Tree } from './panels/Tree'
 import { Dialogs } from './panels/Dialogs'
 import { MapCanvas, Table } from './canvas/Map'
+import { FullMap } from './canvas/full/FullMap'
 
 type Props = {
   session: Session
@@ -109,16 +111,22 @@ export default function Workspace({ session, source, theme, open, close, fail }:
               <PanelLeft />
             </button>
             <div className="toggle">
-              {[false, true].map((table) => (
-                <button
-                  key={String(table)}
-                  aria-pressed={view.table === table}
-                  onClick={() => m.update({ table }, true)}
-                >
-                  {table ? <Table2 /> : <Workflow />}
-                  {table ? 'Table' : 'Map'}
-                </button>
-              ))}
+              <button aria-pressed={!view.table && view.mode !== 'full'} onClick={m.showMap}>
+                <Workflow />
+                Map
+              </button>
+              <button
+                aria-pressed={!view.table && view.mode === 'full'}
+                title="Show the whole project at once"
+                onClick={() => (view.mode === 'full' ? m.update({ table: false }, true) : m.showFull())}
+              >
+                <Boxes />
+                Full map
+              </button>
+              <button aria-pressed={view.table} onClick={() => m.update({ table: true }, true)}>
+                <Table2 />
+                Table
+              </button>
             </div>
             <div className="spacer" />
             {meta.planned > 0 && (
@@ -171,10 +179,12 @@ export default function Workspace({ session, source, theme, open, close, fail }:
 
 function Answer({ m }: { m: MapState }) {
   const { view, graph, meta, result, update } = m
-  const cycle = useMemo(() => findCycle(graph), [graph])
   const trace = view.mode === 'trace',
-    impact = view.mode === 'impact'
-  if (!view.id && view.mode !== 'project')
+    impact = view.mode === 'impact',
+    full = view.mode === 'full'
+  const cycle = useMemo(() => (full ? [] : findCycle(graph)), [graph, full])
+  const hidden = Object.values(graph.hidden ?? {}).reduce((sum, count) => sum + count, 0)
+  if (!view.id && view.mode !== 'project' && !full)
     return (
       <div className="empty">
         {m.entries.busy ? (
@@ -194,7 +204,15 @@ function Answer({ m }: { m: MapState }) {
       <div className="heading">
         <div className="row">
           <h1>
-            {trace ? 'Trace path' : impact ? 'Potential impact' : graph.overview ? 'Overview' : 'Symbol focus'}
+            {trace
+              ? 'Trace path'
+              : impact
+                ? 'Potential impact'
+                : full
+                  ? 'Full map'
+                  : graph.overview
+                    ? 'Overview'
+                    : 'Symbol focus'}
           </h1>
           {(trace || impact) && (
             <button onClick={() => m.focus(view.id)}>
@@ -204,8 +222,12 @@ function Answer({ m }: { m: MapState }) {
           )}
         </div>
         <div className="settings">
-          {(impact || graph.overview) && (
-            <strong>{view.mode === 'project' ? meta.project : m.symbol?.label}</strong>
+          {(impact || graph.overview || full) && <strong>{view.id ? m.symbol?.label : meta.project}</strong>}
+          {full && view.id && (
+            <button onClick={() => m.showFull()}>
+              <CornerUpLeft />
+              Whole project
+            </button>
           )}
           {trace && (
             <button onClick={() => update({ id: view.target, target: view.id, inspect: '' })}>
@@ -213,7 +235,7 @@ function Answer({ m }: { m: MapState }) {
               Reverse
             </button>
           )}
-          {!trace && !impact && (
+          {!trace && !impact && !full && (
             <select
               aria-label="Direction"
               value={view.direction}
@@ -224,7 +246,7 @@ function Answer({ m }: { m: MapState }) {
               <option value="out">Outgoing</option>
             </select>
           )}
-          {!graph.overview && (
+          {!graph.overview && !full && (
             <select aria-label="Distance" value={view.depth} onChange={(e) => changeDepth(Number(e.target.value))}>
               {[1, 2, 3].map((n) => (
                 <option value={n} key={n}>
@@ -239,7 +261,9 @@ function Answer({ m }: { m: MapState }) {
             <ChevronDown />
           </button>
           <small>
-            {plural(graph.nodes.length, 'symbol')} · {plural(weigh(graph.edges), 'link')}
+            {plural(graph.nodes.length + (full ? graph.areas.length : 0), 'symbol')} ·{' '}
+            {plural(weigh(graph.edges), 'link')}
+            {hidden > 0 && ' · ' + hidden.toLocaleString() + ' more inside'}
             {!!graph.idle && graph.edges.length > 0 && ' · ' + graph.idle.toLocaleString() + ' without links'}
           </small>
         </div>
@@ -252,7 +276,11 @@ function Answer({ m }: { m: MapState }) {
           </div>
         )}
         {graph.partial && (
-          <div className="notice">Partial result. Narrow your filters or browse linked symbols in Details.</div>
+          <div className="notice">
+            {full
+              ? 'This project is too large to show every link. Open a part to see more.'
+              : 'Partial result. Narrow your filters or browse linked symbols in Details.'}
+          </div>
         )}
         {!!cycle.length && (
           <details>
@@ -281,15 +309,17 @@ function Answer({ m }: { m: MapState }) {
         </div>
       ) : view.table ? (
         <Table m={m} />
+      ) : full ? (
+        <FullMap key={result.key} m={m} />
       ) : (
         <MapCanvas key={result.key} m={m} />
       )}
       {!result.busy && !result.error && !graph.edges.length && !trace && (
         <div className="no-links">
-          {graph.overview
+          {graph.overview || full
             ? 'No links between these parts for the current filters.'
             : 'No matching links recorded.'}
-          <button onClick={() => update({ kinds: [], exact: false, mode: 'focus', direction: 'both' })}>
+          <button onClick={() => update({ kinds: [], exact: false, direction: 'both' })}>
             See all relationship types
           </button>
         </div>

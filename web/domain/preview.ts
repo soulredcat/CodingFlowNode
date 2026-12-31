@@ -1,4 +1,5 @@
 import { empty, isContainer, type Query, type Relation, type Source, type SymbolNode, type Session } from './model'
+import { full } from './full'
 import { contract, overview } from './overview'
 
 function text(v: unknown): v is string {
@@ -119,7 +120,7 @@ export async function preview(file: File): Promise<{ session: Session; query: So
       a.nodes = slice(filtered).map((n) => get(n.id))
       return a
     }
-    const whole = q.op === 'focus' && !id
+    const whole = (q.op === 'focus' || q.op === 'full') && !id
     if (!whole && (!nodes.has(id) || !visible(nodes.get(id)!))) throw Error('Symbol unavailable in this scope.')
     if (q.op === 'detail') {
       a.nodes = [get(id)]
@@ -156,6 +157,7 @@ export async function preview(file: File): Promise<{ session: Session; query: So
       return a
     }
     const scope = { all: items.filter(visible), get, edges: valid }
+    if (q.op === 'full') return Object.assign(a, full(scope, q))
     if (whole || (q.op === 'focus' && isContainer(get(id)))) {
       Object.assign(a, overview(scope, q))
       return enclose()

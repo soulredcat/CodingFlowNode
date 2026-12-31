@@ -1,7 +1,9 @@
 import { useEffect, useState, useMemo, useRef } from 'react'
 import { empty, type Answer, type Query, type Source, type Session, type SymbolNode } from './model'
 import { closedAround, hasNamedGroups, tintGroups, type Grouping, type TintMemory } from './groups'
-import { routeColors, type ColorMode } from './routes'
+import { routeColors, type ColorMode, type Route } from './routes'
+import { remainders, unpack } from './full'
+
 export function usePage(source: Source, query?: Query) {
   const key = JSON.stringify(query)
   const [state, set] = useState({ key: '', data: empty(), busy: false, error: '' })
@@ -12,7 +14,7 @@ export function usePage(source: Source, query?: Query) {
     controller.current = ctrl
     set((s) => ({ key, data: after ? s.data : empty(), busy: true, error: '' }))
     try {
-      const page = await source({ ...JSON.parse(key!), after }, ctrl.signal)
+      const page = unpack(await source({ ...JSON.parse(key!), after }, ctrl.signal))
       if (ctrl.signal.aborted) return
       set((s) => ({
         key,
@@ -45,8 +47,8 @@ export type View = {
   id: string
   target: string
   inspect: string
-  // The project view shows the whole map and has no symbol of its own.
-  mode: 'focus' | 'impact' | 'trace' | 'project'
+  // The project view and the full map show many symbols and need none of their own.
+  mode: 'focus' | 'impact' | 'trace' | 'project' | 'full'
   direction: 'in' | 'out' | 'both'
   depth: number
   kinds: string[]
@@ -97,12 +99,24 @@ export function useMap(session: Session, original: Source) {
     update({ id: '', mode: 'project', target: '', inspect: '', depth: 1, direction: 'both' }, replace)
     if (window.innerWidth < 1100) showTree(false)
   }
+  const showFull = (id = '') => {
+    update({ id, mode: 'full', target: '', inspect: '', table: false, depth: 1, direction: 'both' })
+    if (window.innerWidth < 1100) showTree(false)
+  }
+  // Leave the full map for the selected symbol, or else for the last other view.
+  const showMap = () => {
+    if (view.mode !== 'full') return update({ table: false }, true)
+    const last = history.views.slice(0, history.position).findLast(({ mode }) => mode !== 'full')
+    if (view.inspect) focus(view.inspect)
+    else if (last) update({ ...last, table: false })
+    else showProject()
+  }
   const entries = usePage(source, { op: 'entry', planned: view.planned })
   const roots = usePage(source, { op: 'children', planned: view.planned })
   const entry = entries.data.nodes[0]?.id
   const filled = roots.data.nodes.length > 0
   useEffect(() => {
-    if (view.id || view.mode === 'project' || entries.busy) return
+    if (view.id || view.mode !== 'focus' || entries.busy) return
     if (entry) focus(entry, true)
     else if (filled) showProject(true)
   }, [entry, filled, view.id, entries.busy])
@@ -111,11 +125,13 @@ export function useMap(session: Session, original: Source) {
   const symbol = detail.data.nodes[0]
   const result = usePage(
     source,
-    mode === 'project' || mode === 'focus'
-      ? id || mode === 'project'
-        ? { op: 'focus', id, kinds, planned, exact, depth, direction }
-        : undefined
-      : { op: 'walk', id, kinds, planned, exact, depth, direction, target }
+    mode === 'full'
+      ? { op: 'full', id, kinds, planned, exact }
+      : mode === 'project' || mode === 'focus'
+        ? id || mode === 'project'
+          ? { op: 'focus', id, kinds, planned, exact, depth, direction }
+          : undefined
+        : { op: 'walk', id, kinds, planned, exact, depth, direction, target }
   )
   const graph = useMemo<Answer>(() => {
     const d = result.data
@@ -135,12 +151,16 @@ export function useMap(session: Session, original: Source) {
   const named = useMemo(() => hasNamedGroups(graph), [graph])
   const grouping = chosenGrouping === 'named' && !named ? 'folder' : chosenGrouping
   const memory = useRef<TintMemory>({ tones: new Map(), places: new Map() })
-  const tints = useMemo(() => tintGroups(graph, grouping, memory.current), [graph, grouping])
+  const tints = useMemo(() => {
+    // A part that only shows how much did not fit still gets its color.
+    const nodes = [...graph.nodes, ...remainders(graph)]
+    return tintGroups({ ...graph, nodes }, grouping, memory.current)
+  }, [graph, grouping])
   const [chosenColor, setColorBy] = useState<ColorMode>('role')
   const colorBy = chosenColor === 'group' && grouping === 'off' ? 'role' : chosenColor
   const routes = useMemo(
-    () => routeColors(graph, view.id, colorBy, tints.symbols),
-    [graph, view.id, colorBy, tints]
+    () => (view.mode === 'full' ? new Map<string, Route>() : routeColors(graph, view.id, colorBy, tints.symbols)),
+    [graph, view.id, view.mode, colorBy, tints]
   )
   // Moving to another symbol opens the groups around it. Other folded groups stay folded.
   const revealed = useRef('')
@@ -166,8 +186,17 @@ export function useMap(session: Session, original: Source) {
   const isPartial = (kinds.length ? kinds : meta.kinds).some((kind) => meta.coverage[kind] !== 'full')
   const pin = (n: SymbolNode) =>
     setPinned((p) => (p.some((v) => v.id === n.id) ? p.filter((v) => v.id !== n.id) : [...p, n]))
-  const changeScope = () =>
-    update({ planned: !planned, id: '', target: '', inspect: '', mode: 'focus', depth: 1, direction: 'both' })
+  const changeScope = () => {
+    const mode = view.mode === 'full' ? 'full' : 'focus'
+    update({ planned: !planned, id: '', target: '', inspect: '', mode, depth: 1, direction: 'both' })
+  }
+  // On the full map a symbol is selected in place. Everywhere else it becomes the focus.
+  const open = (id: string) => {
+    const here = [...graph.nodes, ...graph.areas].some((n) => n.id === id)
+    // The full map flies there, and going back returns to the previous place.
+    if (view.mode === 'full' && !view.table && here) update({ inspect: id }, view.inspect === id)
+    else focus(id)
+  }
   return {
     source,
     session,
@@ -178,6 +207,9 @@ export function useMap(session: Session, original: Source) {
     move,
     focus,
     showProject,
+    showFull,
+    showMap,
+    open,
     trace,
     impact,
     changeScope,

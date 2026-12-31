@@ -19,6 +19,7 @@ CodingFlowNode shows code as a map. Every box is a symbol, such as a function, a
 | Install the app or try the browser preview | [Install and open](Install-and-open.md) |
 | Understand the boxes, lines and colors | [Read the map](Read-the-map.md) |
 | See how the parts of a project depend on each other | [Overview](Read-the-map.md#overview-of-a-project-folder-or-file) |
+| See the whole project at once | [Full map](Read-the-map.md#full-map) |
 | Divide a project into parts such as `engine` and `db` | [Groups](Groups.md) |
 | Find out who calls a function, or what a change may affect | [Follow the code](Follow-the-code.md) |
 | Make a map of my own project | [Create a map](Create-a-map.md) |

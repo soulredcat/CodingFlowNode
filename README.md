@@ -6,7 +6,7 @@ See how the parts of a codebase connect. CodingFlowNode opens a map of your code
 
 ![A function in focus with its callers, its calls and the groups they belong to](wiki/images/focus.png)
 
-- **See the big picture.** Open the project, a folder or a file to see its parts and how they depend on each other.
+- **See the big picture.** The full map shows the whole project on one canvas, from folders down to functions. Open any part to see how it depends on the others.
 - **Follow a call.** Step through a call tree, trace the path between two functions, or list what may break when you change one.
 - **See the direction.** Beads run along every line from the caller to the symbol it calls. You can pause them.
 - **Group the parts.** Give code a group such as `engine` or `db`, with subgroups as deep as you need. Each group has its own color and folds into a single box.

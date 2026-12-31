@@ -1,3 +1,4 @@
+use super::full::full;
 use super::overview::{members, overview};
 use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, Row, params};
@@ -33,6 +34,15 @@ pub struct Answer {
     pub areas: Vec<Value>,
     pub overview: bool,
     pub idle: usize,
+    // A full map lists the symbols that hold others first. Its links and hidden symbols refer to that list.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<[usize; 5]>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kinds: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub holders: Option<usize>,
+    #[serde(skip_serializing_if = "HashMap::is_empty")]
+    pub hidden: HashMap<String, usize>,
 }
 
 fn node(row: &Row) -> rusqlite::Result<Value> {
@@ -323,6 +333,7 @@ pub fn run(db: &Connection, q: Query) -> Result<Answer> {
         }
         "focus" if q.id.is_empty() || container(&get(db, &q.id, q.planned)?) => overview(db, &q),
         "focus" => walk(db, &q),
+        "full" => full(db, &q),
         "walk" => {
             ensure!(
                 q.target.is_empty() || matches!(q.direction.as_str(), "in" | "out"),

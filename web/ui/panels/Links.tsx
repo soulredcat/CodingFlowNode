@@ -15,7 +15,7 @@ export function Contents({ m, n }: { m: MapState; n: SymbolNode }) {
         </small>
       </div>
       {children.data.nodes.map((item) => (
-        <button key={item.id} onClick={() => m.focus(item.id)}>
+        <button key={item.id} onClick={() => m.open(item.id)}>
           <Kind node={item} />
           <div>
             <b>{item.label}</b>
@@ -70,7 +70,7 @@ function Rows({
             key={n.id}
             title={locationOf(n)}
             data-tone={m.routes.get(n.id)?.tone ?? tone}
-            onClick={() => m.focus(n.id)}
+            onClick={() => m.open(n.id)}
           >
             <Kind node={n} />
             <div>

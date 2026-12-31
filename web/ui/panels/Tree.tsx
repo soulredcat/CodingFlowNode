@@ -148,8 +148,7 @@ export function Tree({ m }: { m: MapState }) {
       list.current.scrollTop = Math.max(0, y - height / 2)
   }, [index, id, height])
   const start = Math.max(0, Math.floor(scroll / line) - 5)
-  const act = (r: Row) =>
-    r.node ? m.focus(r.node.id) : r.parent ? void expand(r.parent, true) : void roots.more()
+  const act = (r: Row) => (r.node ? m.open(r.node.id) : r.parent ? void expand(r.parent, true) : void roots.more())
   function keys(e: React.KeyboardEvent) {
     const row = rows[cursor]
     if (!row) return
@@ -187,7 +186,7 @@ export function Tree({ m }: { m: MapState }) {
         <button
           className="entry"
           onClick={() =>
-            entries.data.nodes.length === 1 ? m.focus(entries.data.nodes[0].id) : setEntry(!showEntry)
+            entries.data.nodes.length === 1 ? m.open(entries.data.nodes[0].id) : setEntry(!showEntry)
           }
         >
           <Flag />
@@ -198,7 +197,7 @@ export function Tree({ m }: { m: MapState }) {
       {showEntry && (
         <div className="entries">
           {entries.data.nodes.map((n) => (
-            <button key={n.id} title={n.file} onClick={() => m.focus(n.id)}>
+            <button key={n.id} title={n.file} onClick={() => m.open(n.id)}>
               <div>
                 {n.label}
                 <small>{n.file}</small>
@@ -211,7 +210,7 @@ export function Tree({ m }: { m: MapState }) {
       {m.pinned
         .filter((n) => planned || !n.planned)
         .map((n) => (
-          <button key={n.id} className="entry" onClick={() => m.focus(n.id)}>
+          <button key={n.id} className="entry" onClick={() => m.open(n.id)}>
             <Pin />
             {n.label}
           </button>

@@ -185,6 +185,12 @@ export function closedAround(graph: Answer, grouping: Grouping, closed: Readonly
     .filter((level) => closed.has(level))
 }
 
+// Every symbol a named group stands for, however the levels around it are merged or drawn.
+export function groupMembers(graph: Answer, id: string) {
+  const levelsOf = hierarchy(graph, 'named')
+  return [...graph.areas, ...graph.nodes].filter((node) => levelsOf(node).some((level) => level.id === id))
+}
+
 export function areaIds(root: Area) {
   const found = [...root.areas]
   for (const area of found) found.push(...area.areas)

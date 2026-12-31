@@ -195,6 +195,50 @@ fn containers_show_and_follow_the_links_of_their_contents() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn a_full_map_shows_everything_that_fits_and_counts_the_rest() {
+    let dir = tempdir().unwrap();
+    let mut nodes = vec![json!({"id":"src","label":"src","type":"folder","group":"engine"})];
+    for file in 0..10 {
+        nodes.push(json!({"id":format!("f{file}"),"label":"file","type":"file","parent":"src"}));
+        for i in 0..400 {
+            let (id, parent) = (format!("f{file}s{i:03}"), format!("f{file}"));
+            nodes.push(json!({"id":id,"label":"x".repeat(60),"type":"function","parent":parent}));
+        }
+    }
+    nodes.push(json!({"id":"later","label":"later","type":"function","status":"planned"}));
+    let call = |from: &str, to: &str, evidence: &str| json!({"type":"calls","from":from,"to":to,"evidence":evidence});
+    let edges = vec![
+        call("f0s000", "f0s001", "exact"),
+        call("f0s000", "f0s001", "inferred"),
+        call("f0s000", "f9s399", "exact"),
+        call("f9s398", "f9s399", "exact"),
+        call("f0s002", "f0s002", "exact"),
+        call("later", "f0s000", "exact"),
+    ];
+    let map = build(dir.path(), json!({"version":1,"project":"wide","nodes":nodes,"edges":edges}));
+    let all = read(&map, json!({"op":"full"}));
+    let shown = all["nodes"].as_array().unwrap();
+    assert_eq!(all["holders"], 11);
+    assert_eq!(shown[0]["group"], "engine");
+    let place = |id: &str| shown.iter().position(|n| n["id"] == id);
+    let hidden: u64 = all["hidden"].as_object().unwrap().values().map(|n| n.as_u64().unwrap()).sum();
+    assert!(shown.len() > 2000 && all.to_string().len() < 400_000);
+    assert_eq!(shown.len() as u64 + hidden, 4011);
+    assert_eq!((place("later"), place("f9s399")), (None, None));
+    // The link to a hidden symbol ends at the file around it. Links inside that file are not drawn.
+    let (from, file) = (place("f0s000").unwrap(), place("f9").unwrap());
+    assert_eq!(all["links"], json!([[from, place("f0s001").unwrap(), 0, 1, 2], [from, file, 0, 0, 1]]));
+    assert_eq!(all["kinds"], json!(["calls"]));
+
+    let part = read(&map, json!({"op":"full","id":"f9"}));
+    assert_eq!((part["nodes"].as_array().unwrap().len(), &part["holders"]), (400, &json!(0)));
+    assert_eq!(part["nodes"][0]["parent"], Value::Null);
+    assert_eq!(part["links"], json!([[398, 399, 0, 0, 1]]));
+    assert_eq!(read(&map, json!({"op":"full","planned":true}))["links"].as_array().unwrap().len(), 3);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn walks_include_named_groups_and_every_enclosing_level() {
     let dir = tempdir().unwrap();
     let mut data = fixture();

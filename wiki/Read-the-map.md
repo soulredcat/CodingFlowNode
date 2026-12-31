@@ -10,7 +10,7 @@
 | **Map**, center | See the focus and everything connected to it. |
 | **Symbol details**, right | Read the summary, signature and location, and list callers and calls. |
 
-The two panel buttons next to **Map | Table** and **Filters** hide and show the side panels. The sun or moon at the top right switches between the dark and light theme.
+The two panel buttons next to **Map | Full map | Table** and **Filters** hide and show the side panels. The sun or moon at the top right switches between the dark and light theme.
 
 ![The same map in the light theme](images/light.png)
 
@@ -25,6 +25,21 @@ Choose a folder, file or class to see what is inside it and how the parts depend
 - Parts without any link are counted above the map and listed under **Contents**.
 
 Click a box to look inside it. **Go to parent** in the details takes you one level up.
+
+## Full map
+
+**Full map** shows the whole project on one canvas. Folders, files and classes are areas, and the functions inside them are tiles.
+
+![The full map of this project](images/full.png)
+
+- Scroll to zoom and drag to move. Names of functions appear once there is room for them.
+- From far away, links between two parts are combined into one thicker line. They split up as you zoom in.
+- Hover over a tile to bring out its own links: blue for what uses it, green for what it uses.
+- Click a tile to select it and see its details. Double-click it to open it on the normal map, or double-click an area to zoom to it.
+- Pick a symbol in the search or under **Structure** and the map flies there. **Alt+←** flies back.
+- Click a name in the legend to highlight that part. **Group by** switches between groups and folders.
+
+Very large projects show up to 3,000 symbols, starting from the outside. A `+25 more` tile counts what did not fit. Click it, or choose **Full map of this part** in the details of a folder, to open just that part.
 
 ## Boxes
 

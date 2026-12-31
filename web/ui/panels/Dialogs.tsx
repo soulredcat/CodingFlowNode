@@ -19,6 +19,7 @@ function SearchPanel({ m }: { m: MapState }) {
   }, [text])
   const commands = [
     { label: 'Switch to ' + (m.view.table ? 'map' : 'table'), run: () => m.update({ table: !m.view.table }) },
+    { label: 'Full map', run: () => m.showFull() },
     { label: 'Project overview', run: () => m.showProject() },
     ...(m.view.id
       ? [
@@ -43,7 +44,7 @@ function SearchPanel({ m }: { m: MapState }) {
   )
   function choose(id: string) {
     if (tracing) m.trace(id)
-    else m.focus(id)
+    else m.open(id)
   }
   const count = command ? commands.length : page.data.nodes.length
   function keys(e: React.KeyboardEvent) {

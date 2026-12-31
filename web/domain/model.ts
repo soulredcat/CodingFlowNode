@@ -37,7 +37,7 @@ export type Meta = {
   producer?: string
 }
 export type Query = {
-  op: 'search' | 'children' | 'entry' | 'detail' | 'neighbors' | 'focus' | 'walk' | 'parents'
+  op: 'search' | 'children' | 'entry' | 'detail' | 'neighbors' | 'focus' | 'full' | 'walk' | 'parents'
   id?: string
   planned?: boolean
   exact?: boolean
@@ -58,6 +58,13 @@ export type Answer = {
   distances: Record<string, number>
   overview?: boolean
   idle?: number
+  // A full map lists the symbols that hold others first and packs its links as numbers:
+  // the places of both ends, the kind, the evidence and the number of recorded relations.
+  links?: [number, number, number, number, number][]
+  kinds?: string[]
+  holders?: number
+  // Symbols that did not fit, counted on the one around them.
+  hidden?: Record<string, number>
 }
 export type Session = {
   id: string
