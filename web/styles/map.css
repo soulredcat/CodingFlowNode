@@ -73,6 +73,13 @@
 .card strong {
   font: 620 17px var(--mono);
 }
+/* Browsers break lines here even when wrapping is off. */
+.card strong wbr {
+  display: none;
+}
+.card strong em {
+  font-style: normal;
+}
 .card span {
   font: 13px var(--mono);
   color: var(--sub);
@@ -106,8 +113,11 @@
   display: flex;
   padding: 0 10px;
 }
-[data-far='true'] .card :is(.route-role, span, .lucide, strong i) {
+[data-far='true'] .card :is(.route-role, span, .lucide, strong em) {
   display: none;
+}
+[data-far='true'] .card strong wbr {
+  display: inline;
 }
 [data-far='true'] .card strong {
   display: -webkit-box;

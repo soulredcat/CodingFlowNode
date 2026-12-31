@@ -95,12 +95,12 @@ fn foreign_schema_sidecars_and_modified_counts_are_rejected() {
 fn typed_paths_preserve_direction_evidence_and_multiplicity() {
     let temp = tempdir().unwrap();
     let map = build(temp.path(), fixture());
-    let path = read(&map, json!({"op":"walk","id":"a","target":"c","depth":3,"direction":"out"}));
+    let path = read(&map, json!({"op":"trace","id":"a","target":"c"}));
     assert_eq!(path["path"], json!(["a", "b", "c"]));
     let upstream = read(&map, json!({"op":"walk","id":"c","depth":3,"direction":"in","exact":true}));
     assert_eq!(upstream["distances"]["a"], 2);
     assert_eq!(upstream["edges"].as_array().unwrap().len(), 3);
-    let reverse = read(&map, json!({"op":"walk","id":"c","target":"a","depth":3,"direction":"out"}));
+    let reverse = read(&map, json!({"op":"trace","id":"c","target":"a"}));
     assert_eq!(reverse["path"], json!([]));
     let callers = read(&map, json!({"op":"neighbors","id":"b","direction":"in"}));
     assert_eq!(callers["edges"].as_array().unwrap().len(), 3)
@@ -162,8 +162,18 @@ fn containers_show_and_follow_the_links_of_their_contents() {
     assert_eq!(impact["distances"], json!({"b.rs":0,"a1":1,"inner":1,"check":2}));
     // Links that stay inside a container do not turn it into its own caller.
     assert!(impact["edges"].as_array().unwrap().iter().all(|e| e["from"] != e["to"]));
-    let trace = read(&map, json!({"op":"walk","id":"tests","target":"b.rs","direction":"out","depth":3}));
+    let trace = read(&map, json!({"op":"trace","id":"tests","target":"b.rs"}));
     assert_eq!(trace["path"], json!(["tests", "a1", "b.rs"]));
+    // Every recorded link between two containers belongs to the step between them.
+    let links = |exact: bool| {
+        let step = read(&map, json!({"op":"trace","id":"a.rs","target":"b.rs","exact":exact}));
+        let list = step["edges"].as_array().unwrap().clone();
+        list.iter().map(|e| format!("{}>{} {}", e["from"], e["to"], e["evidence"])).collect::<Vec<_>>()
+    };
+    assert_eq!(links(false), [r#""a.rs">"b.rs" "exact""#, r#""a.rs">"b.rs" "inferred""#]);
+    assert_eq!(links(true), [r#""a.rs">"b.rs" "exact""#]);
+    // A route out of a container never ends inside it.
+    assert_eq!(read(&map, json!({"op":"trace","id":"src","target":"b1"}))["path"], json!([]));
 }
 
 #[cfg(target_os = "linux")]

@@ -73,16 +73,13 @@ export function overview({ all, get, edges }: Items, q: Query): Answer {
   return a
 }
 
-// Folders, files and classes act as one symbol that owns every link of its contents.
-export function contract({ all, get, edges }: Items, start: string, target: string): Relation[] {
-  const holders = new Map<string, string>()
-  for (const end of [start, target]) {
-    if (!end || !isContainer(get(end))) continue
-    for (const id of members({ all }, end).keys()) if (id !== start && !holders.has(id)) holders.set(id, end)
-  }
-  if (!holders.size) return edges
+// A folder, file or class acts as one symbol that owns every link of its contents.
+export function contract({ all, get, edges }: Items, id: string): Relation[] {
+  if (!isContainer(get(id))) return edges
+  const inside = members({ all }, id)
+  const holder = (end: string) => (inside.has(end) ? id : end)
   return edges
-    .map((e) => ({ ...e, from: holders.get(e.from) ?? e.from, to: holders.get(e.to) ?? e.to, whole: e }))
+    .map((e) => ({ ...e, from: holder(e.from), to: holder(e.to), whole: e }))
     .filter((e) => e.from !== e.to || (e.whole.from === e.from && e.whole.to === e.to))
     .map(({ whole: _, ...e }) => e)
 }

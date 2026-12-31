@@ -1,6 +1,6 @@
 use anyhow::{Error, Result};
 use rusqlite::Connection;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -61,19 +61,45 @@ pub fn map<T: Sync, R: Send>(tasks: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<
     run(cores(), tasks, || Ok(()), |(), task| Ok(work(task))).unwrap_or_default()
 }
 
-// Tasks that read a map, with one read-only connection for each thread.
+// One read-only connection for each thread. They stay open, with a warm cache, for work in several rounds.
+pub struct Pool {
+    path: PathBuf,
+    threads: usize,
+    idle: Mutex<Vec<Connection>>,
+}
+struct Lease<'a>(&'a Pool, Option<Connection>);
+impl Drop for Lease<'_> {
+    fn drop(&mut self) {
+        self.0.idle.lock().unwrap().extend(self.1.take());
+    }
+}
+impl Pool {
+    pub fn new(path: &Path, threads: usize) -> Self {
+        Self { path: path.to_owned(), threads: threads.max(1), idle: Mutex::default() }
+    }
+    fn lease(&self) -> Result<Lease<'_>> {
+        let idle = self.idle.lock().unwrap().pop();
+        let db = if let Some(db) = idle { db } else { crate::open(&self.path)? };
+        db.pragma_update(None, "cache_size", -((CACHE / self.threads).clamp(256, 4096) as i64))?;
+        Ok(Lease(self, Some(db)))
+    }
+    pub fn run<T: Sync, R: Send>(
+        &self,
+        tasks: &[T],
+        work: impl Fn(&Connection, &T) -> Result<R> + Sync,
+    ) -> Result<Vec<R>> {
+        run(self.threads, tasks, || self.lease(), |lease, task| work(lease.1.as_ref().unwrap(), task))
+    }
+}
+
+// Tasks that read a map.
 pub fn each<T: Sync, R: Send>(
     path: &Path,
     threads: usize,
     tasks: &[T],
     work: impl Fn(&Connection, &T) -> Result<R> + Sync,
 ) -> Result<Vec<R>> {
-    let prepare = || {
-        let db = crate::open(path)?;
-        db.pragma_update(None, "cache_size", -((CACHE / threads.max(1)).clamp(256, 4096) as i64))?;
-        Ok(db)
-    };
-    run(threads, tasks, prepare, work)
+    Pool::new(path, threads).run(tasks, work)
 }
 
 // The same for a part of a query. A single task does not need another connection.

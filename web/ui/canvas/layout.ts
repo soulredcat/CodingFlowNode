@@ -4,6 +4,7 @@ import { group, type Area, type Folded, type Grouping } from '../../domain/group
 import { arrange, type Slot } from './routing/layers'
 import { insets, region, settle, titleHeight, type Region } from './routing/regions'
 import { draw, labelWidth, type Box } from './routing/paths'
+import { chains, wrap } from './routing/rows'
 
 const width = 244
 export type SceneCard = {
@@ -15,9 +16,9 @@ export type SceneCard = {
   folded?: Folded
   symbols: SymbolNode[]
 }
-export type SceneArea = Box & { area: Area; depth: number }
+export type SceneArea = Box & { area: Area; depth: number; key: string }
 
-function connect(a: Answer, owner: Map<string, string>, folded: Map<string, Folded>) {
+function connect(a: Answer, owner: Map<string, string>, folded: Map<string, Folded>, limit: number) {
   const groups = new Map<string, Relation[]>()
   for (const edge of a.edges) {
     const from = owner.get(edge.from)
@@ -28,7 +29,7 @@ function connect(a: Answer, owner: Map<string, string>, folded: Map<string, Fold
     groups.get(key)!.push(edge)
   }
   const links = Array.from(groups.values())
-    .slice(0, 80)
+    .slice(0, limit)
     .map((relations) => {
       const [{ type, ...first }] = relations
       const certainty = proof(relations)
@@ -43,8 +44,10 @@ function connect(a: Answer, owner: Map<string, string>, folded: Map<string, Fold
 
 // Geometry only depends on the loaded graph and its areas. Hover and highlight changes reuse it.
 export function layout(a: Answer, routes: Map<string, Route>, grouping: Grouping, closed: ReadonlySet<string>) {
-  const groups = group(a, grouping, closed, 40)
-  const { links, dropped } = connect(a, groups.owner, groups.folded)
+  // A route has one link after another, so many more of its steps fit.
+  const [cardLimit, linkLimit] = a.path.length ? [201, 400] : [40, 80]
+  const groups = group(a, grouping, closed, cardLimit)
+  const { links, dropped } = connect(a, groups.owner, groups.folded, linkLimit)
   const symbols = new Map(a.nodes.map((n) => [n.id, n]))
   // Folding changes who calls whom on screen, so columns follow the visible links from the focus card.
   const visible =
@@ -66,6 +69,34 @@ export function layout(a: Answer, routes: Map<string, Route>, grouping: Grouping
       symbols: members,
     }
   })
+  const shared = {
+    width,
+    root: groups.root,
+    steps: a.path.length > 0,
+    limited: groups.hidden > 0 || dropped,
+  }
+  const order = new Map(groups.cards.map((id, i) => [id, i]))
+  const route = links.map(({ from, to, label }) => ({ from: order.get(from)!, to: order.get(to)!, label }))
+  if (a.path.length && content.length > 4 && route.every(({ from, to }) => to === from + 1)) {
+    const compact = content.length > 12
+    const size = compact ? 64 : 104
+    const around = chains(groups.root)
+    const { places, areas, drawings } = wrap(
+      groups.cards.map((id) => around.get(id)!),
+      route,
+      width,
+      size
+    )
+    return {
+      ...shared,
+      cards: content.map((card, i): SceneCard => ({ ...card, ...places[i] })),
+      links: links.map((link, i) => ({ ...link, drawing: drawings[i] })),
+      areas: areas as SceneArea[],
+      compact,
+      size,
+      rows: true,
+    }
+  }
   const ranks = [...new Set(content.map(({ rank }) => rank))].sort((x, y) => x - y)
   const column = new Map(ranks.map((rank, i) => [rank, i]))
   const population = ranks.map((rank) => content.filter((card) => card.rank === rank).length)
@@ -103,7 +134,8 @@ export function layout(a: Answer, routes: Map<string, Route>, grouping: Grouping
     if (depth) {
       const start = x[box.first] - box.left
       const end = x[box.last] + width + box.right
-      areas.push({ area, depth, x: start, y: box.top, width: end - start, height: box.bottom - box.top })
+      const key = 'a:' + area.id
+      areas.push({ area, depth, key, x: start, y: box.top, width: end - start, height: box.bottom - box.top })
     }
     area.areas.forEach((child, i) => collect(child, box.regions[i], depth + 1))
   }
@@ -117,15 +149,13 @@ export function layout(a: Answer, routes: Map<string, Route>, grouping: Grouping
     { width, x, left, right, stepped }
   )
   return {
+    ...shared,
     cards: content.map((card, i): SceneCard => ({ ...card, x: x[cards[i].rank], y: cards[i].y - size / 2 })),
     links: links.map((link, i) => ({ ...link, drawing: drawings[i] })),
     areas,
-    root: groups.root,
     compact,
-    width,
     size,
-    steps: a.path.length > 0,
-    limited: groups.hidden > 0 || dropped,
+    rows: false,
   }
 }
 export type Scene = ReturnType<typeof layout>

@@ -13,7 +13,7 @@
 | Invalid group path | A part of `group` is empty, as in `engine//cache`. |
 | The folder hierarchy contains a cycle | A `parent` chain leads back to itself. |
 | Reader requires Linux Landlock ABI 4 | Use kernel 6.7 or newer with Landlock enabled. |
-| No path found within 3 steps | Choose a closer destination, press **Reverse** or allow more types under **Filters**. |
+| No recorded route in this direction | Press **Reverse** or allow more types under **Filters**. |
 | Partial result | The answer was too large. Use fewer steps or filters, or read the lists in the details panel. |
 
 ## Questions

@@ -28,7 +28,7 @@ export function AreaBox({ data, width }: NodeProps) {
         aria-expanded="true"
         aria-label={'Fold ' + title}
         title={title}
-        data-key={'a:' + area.id}
+        data-key={String(data.key)}
         tabIndex={data.stop ? 0 : -1}
         style={{ height: titleHeight, maxWidth: Math.min(width ?? 258, 258) }}
         onClick={() => toggle(area.id)}

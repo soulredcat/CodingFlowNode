@@ -12,7 +12,7 @@ import { Link } from './Link'
 import { Flow, useFlow } from './flow/Flow'
 import { AreaBox } from './nodes/AreaBox'
 import { Card, FoldedCard } from './nodes/Card'
-import { Zoom } from './Zoom'
+import { usual, Zoom } from './Zoom'
 
 const types = { card: Card, folded: FoldedCard, area: AreaBox }
 const linkTypes = { link: Link }
@@ -43,7 +43,7 @@ function Follow({ grouping, closed, level }: { grouping: string; closed: Readonl
     }
     const frame = requestAnimationFrame(() => {
       const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      void fitView({ padding: '6%', maxZoom: 1.15, duration: still ? 0 : 220 })
+      void fitView({ ...usual, duration: still ? 0 : 220 })
       if (level)
         document
           .querySelector<HTMLElement>('[data-level="' + CSS.escape(level) + '"] button')
@@ -109,7 +109,7 @@ function Canvas({ m }: { m: MapState }) {
           nodeTypes={types}
           edgeTypes={linkTypes}
           fitView
-          fitViewOptions={{ padding: '6%', maxZoom: 1.15 }}
+          fitViewOptions={usual}
           minZoom={0.15}
           maxZoom={2.5}
           nodesDraggable={false}

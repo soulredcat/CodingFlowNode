@@ -248,11 +248,10 @@ function Answer({ m }: { m: MapState }) {
               <option value="out">Outgoing</option>
             </select>
           )}
-          {!graph.overview && !full && (
+          {!graph.overview && !full && !trace && (
             <select aria-label="Distance" value={view.depth} onChange={(e) => changeDepth(Number(e.target.value))}>
               {[1, 2, 3].map((n) => (
                 <option value={n} key={n}>
-                  {trace ? 'Up to ' : ''}
                   {plural(n, 'step')}
                 </option>
               ))}
@@ -303,8 +302,8 @@ function Answer({ m }: { m: MapState }) {
       ) : trace && !graph.path.length ? (
         <div className="empty">
           {graph.partial
-            ? 'Search incomplete.'
-            : 'No path found within ' + view.depth + ' steps for these filters.'}
+            ? 'The search stopped before it found a route.'
+            : 'No recorded route in this direction for these filters.'}
           <button className="primary" onClick={() => m.setOverlay('trace')}>
             Change destination
           </button>

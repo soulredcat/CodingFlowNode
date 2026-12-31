@@ -37,7 +37,7 @@ export type Meta = {
   producer?: string
 }
 export type Query = {
-  op: 'search' | 'children' | 'entry' | 'detail' | 'neighbors' | 'focus' | 'full' | 'walk' | 'parents'
+  op: 'search' | 'children' | 'entry' | 'detail' | 'neighbors' | 'focus' | 'full' | 'walk' | 'trace' | 'parents'
   id?: string
   planned?: boolean
   exact?: boolean

@@ -38,7 +38,7 @@ Press **Revoke** to stop at any time. Access also ends after 15 minutes, or when
 | `search_symbols` | Symbols by name, path, ID or tag |
 | `symbol_detail` | One symbol |
 | `neighbors` | Direct callers or calls |
-| `trace_path` | A route of up to three steps |
+| `trace_path` | The shortest route between two symbols |
 | `impact` | Possible callers, up to three steps away |
 
 The agent receives IDs, names, types and links. It does not receive summaries, signatures, file locations or groups. IDs often contain a path, so a map can still reveal names from your project.

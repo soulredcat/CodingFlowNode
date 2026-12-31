@@ -24,10 +24,10 @@ export function paint(scene: Scene, routes: Map<string, Route>, look: Look) {
   const lit = new Map(
     scene.cards.map(({ id, symbols }) => [id, symbols.some((n) => routes.get(n.id)!.key === highlight)])
   )
-  const areas = scene.areas.map(({ area, depth, x, y, width, height }): Node => ({
-    id: 'a:' + area.id,
+  const areas = scene.areas.map(({ area, depth, key, x, y, width, height }): Node => ({
+    id: key,
     type: 'area',
-    data: { area, depth, tint: tints.get(area.id), toggle, stop: stop === 'a:' + area.id },
+    data: { area, depth, key, tint: tints.get(area.id), toggle, stop: stop === key },
     position: { x, y },
     width,
     height,

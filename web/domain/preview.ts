@@ -1,6 +1,7 @@
 import { empty, isContainer, type Query, type Relation, type Source, type SymbolNode, type Session } from './model'
 import { full } from './full'
 import { contract, overview } from './overview'
+import { trace } from './trace'
 
 function text(v: unknown): v is string {
   return typeof v === 'string' && v.trim().length > 0 && v.length <= 2048
@@ -162,14 +163,18 @@ export async function preview(file: File): Promise<{ session: Session; query: So
       Object.assign(a, overview(scope, q))
       return enclose()
     }
-    const reachable = contract(scope, id, q.target || '')
-    const queue = [id],
-      prev = new Map<string, string>()
+    if (q.op === 'trace') {
+      if (!nodes.has(q.target!) || !visible(nodes.get(q.target!)!))
+        throw Error('Symbol unavailable in this scope.')
+      Object.assign(a, trace(scope, id, q.target!))
+      return enclose()
+    }
+    const reachable = contract(scope, id)
+    const queue = [id]
     const seen = new Set<string>()
     a.distances[id] = 0
     a.nodes.push(get(id))
     outer: for (const here of queue) {
-      if (here === q.target) break
       if (a.distances[here] >= (q.depth || 1)) continue
       for (const e of reachable) {
         const next =
@@ -183,20 +188,10 @@ export async function preview(file: File): Promise<{ session: Session; query: So
         a.edges.push(e)
         if (!Object.hasOwn(a.distances, next)) {
           a.distances[next] = a.distances[here] + 1
-          prev.set(next, here)
           queue.push(next)
           a.nodes.push(get(next))
         }
-        if (q.target === next) break outer
       }
-    }
-    if (q.target && Object.hasOwn(a.distances, q.target)) {
-      let at: string | undefined = q.target
-      while (at) {
-        a.path.push(at)
-        at = prev.get(at)
-      }
-      if (q.direction !== 'in') a.path.reverse()
     }
     return enclose()
   }

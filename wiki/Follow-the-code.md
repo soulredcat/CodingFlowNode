@@ -27,9 +27,14 @@ A branch ends for one of three reasons, and the window tells you which one:
 1. Make the first function the focus.
 2. Press **Trace path** and choose the destination.
 
-![A route of three steps](images/trace.png)
+![A route of six steps through three files](images/trace.png)
 
-The map shows the shortest recorded route, numbered from **Start** to **End**. A route can have up to three steps. **Reverse** searches in the other direction.
+The map shows the shortest recorded route, numbered from **Start** to **End**, however many steps it takes. A long route continues in the next row, like text. **←** and **→** walk along it, and the list on the right shows every step.
+
+- **Reverse** searches in the other direction.
+- `×7` means that the map records seven links for that step.
+- A folder, file or class can be the start or the destination. It stands for everything inside it.
+- Searches stop at 200 steps.
 
 ## See what a change may affect: Potential impact
 

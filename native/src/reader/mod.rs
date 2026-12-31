@@ -2,6 +2,7 @@ mod full;
 mod links;
 mod overview;
 mod query;
+mod trace;
 mod tree;
 
 use crate::{companions, open, parallel::cores, stamp, storage};

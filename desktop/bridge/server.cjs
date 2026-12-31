@@ -72,7 +72,7 @@ async function share(reader, window, expire) {
             search_symbols: 'search',
             symbol_detail: 'detail',
             neighbors: 'neighbors',
-            trace_path: 'walk',
+            trace_path: 'trace',
             impact: 'walk',
           }[name]
           if (typeof op !== 'string') throw Error()
@@ -82,10 +82,7 @@ async function share(reader, window, expire) {
             query.direction = 'in'
             query.target = ''
           }
-          if (name === 'trace_path') {
-            query.direction = 'out'
-            if (!target) throw Error()
-          }
+          if (name === 'trace_path' && !target) throw Error()
           const result = await reader.query(query, handle)
           if (revoked || socket.destroyed || reader.closed) return
           reply = {

@@ -215,42 +215,6 @@ aside h2 {
   margin-top: 4px;
   font-weight: 420;
 }
-.timeline button {
-  position: relative;
-  padding: 8px 4px;
-  gap: 10px;
-  margin: 2px 0;
-}
-.timeline b {
-  font-weight: 600;
-  color: var(--text);
-}
-.timeline small {
-  font-family: var(--mono);
-}
-.timeline button:not(:last-child):before {
-  content: '';
-  position: absolute;
-  left: 16px;
-  top: 50%;
-  height: calc(100% + 2px);
-  border-left: 1px solid var(--accent);
-}
-.timeline button > span {
-  background: var(--panel);
-  border: 1px solid var(--muted);
-  border-radius: 50%;
-  display: grid;
-  place-content: center;
-  width: 24px;
-  height: 24px;
-  flex: none;
-  z-index: 1;
-}
-.timeline .chosen > span {
-  background: var(--accent);
-  color: var(--ink);
-}
 .center {
   display: flex;
   flex-direction: column;

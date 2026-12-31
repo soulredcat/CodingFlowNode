@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo, useRef } from 'react'
-import { empty, type Answer, type Query, type Source, type Session, type SymbolNode } from './model'
+import { empty, type Query, type Source, type Session, type SymbolNode } from './model'
 import { closedAround, hasNamedGroups, tintGroups, type Grouping, type TintMemory } from './groups'
 import { routeColors, type ColorMode, type Route } from './routes'
 import { remainders, unpack } from './full'
@@ -135,21 +135,11 @@ export function useMap(session: Session, original: Source) {
         ? id || mode === 'project'
           ? { op: 'focus', id, kinds, planned, exact, depth, direction }
           : undefined
-        : { op: 'walk', id, kinds, planned, exact, depth, direction, target }
+        : mode === 'trace'
+          ? { op: 'trace', id, kinds, planned, exact, target }
+          : { op: 'walk', id, kinds, planned, exact, depth, direction }
   )
-  const graph = useMemo<Answer>(() => {
-    const d = result.data
-    if (mode !== 'trace' || !d.path.length) return d
-    const list = new Map(d.nodes.map((n) => [n.id, n]))
-    return {
-      ...d,
-      nodes: d.path.map((k) => list.get(k)!),
-      edges: d.edges.filter((e) => {
-        const index = d.path.indexOf(e.from)
-        return index >= 0 && d.path[index + 1] === e.to
-      }),
-    }
-  }, [result.data, mode])
+  const graph = result.data
   const [chosenGrouping, setGrouping] = useState<Grouping>('named')
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
   const named = useMemo(() => hasNamedGroups(graph), [graph])
@@ -185,8 +175,7 @@ export function useMap(session: Session, original: Source) {
       target: '',
       table: true,
     })
-  const trace = (destination: string) =>
-    update({ mode: 'trace', direction: 'out', depth: 3, target: destination, inspect: '', table: false })
+  const trace = (destination: string) => update({ mode: 'trace', target: destination, inspect: '', table: false })
   const isPartial = (kinds.length ? kinds : meta.kinds).some((kind) => meta.coverage[kind] !== 'full')
   const pin = (n: SymbolNode) =>
     setPinned((p) => (p.some((v) => v.id === n.id) ? p.filter((v) => v.id !== n.id) : [...p, n]))

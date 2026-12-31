@@ -1,11 +1,11 @@
 use super::full::full;
 use super::overview::{members, overview};
+use super::trace::trace;
 use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, Row, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::HashMap;
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -18,7 +18,7 @@ pub struct Query {
     pub direction: String,
     pub kinds: Vec<String>,
     depth: u8,
-    target: String,
+    pub target: String,
     after: String,
 }
 
@@ -84,7 +84,7 @@ pub fn linked(mut item: Value) -> Value {
 }
 
 // Folders, files and classes stand for what they hold. A function with inner functions is still a function.
-fn container(item: &Value) -> bool {
+pub fn container(item: &Value) -> bool {
     item["children"] == true && !matches!(item["type"].as_str(), Some("function" | "method"))
 }
 
@@ -188,7 +188,7 @@ fn adjacent(db: &Connection, q: &Query, id: &str, inbound: bool, after: &str) ->
 
 // Collect every enclosing symbol, nearest levels first, within the space left in one response.
 pub fn enclosing(db: &Connection, nodes: &[Value], planned: bool) -> Result<Vec<Value>> {
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     let mut queue: VecDeque<String> =
         nodes.iter().filter_map(|n| n["parent"].as_str()).map(String::from).collect();
     let mut areas = vec![];
@@ -214,33 +214,19 @@ fn walk(db: &Connection, q: &Query) -> Result<Answer> {
     let mut a = Answer::default();
     a.nodes.push(get(db, &q.id, q.planned)?);
     // A container acts as one symbol that owns every link of its contents.
-    let mut holders: HashMap<String, String> = HashMap::new();
     let mut content = vec![];
-    for end in [&q.id, &q.target] {
-        if end.is_empty() || !container(&get(db, end, q.planned)?) {
-            continue;
-        }
-        let (found, more) = members(db, end, q.planned)?;
-        a.partial |= more;
-        for (id, _) in found {
-            if id != q.id && !holders.contains_key(&id) {
-                holders.insert(id.clone(), end.clone());
-                if *end == q.id {
-                    content.push(id);
-                }
-            }
-        }
+    if container(&a.nodes[0]) {
+        let (found, more) = members(db, &q.id, q.planned)?;
+        a.partial = more;
+        content.extend(found.into_iter().map(|(id, _)| id));
     }
-    let holder = |id: &str| holders.get(id).map_or(id, String::as_str).to_owned();
+    let inside: HashSet<&str> = content.iter().map(String::as_str).collect();
+    let holder = |id: &str| if inside.contains(id) { q.id.clone() } else { id.to_owned() };
     let mut queue = VecDeque::from([q.id.clone()]);
     a.distances.insert(q.id.clone(), 0);
-    let mut prev = HashMap::new();
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     let mut bytes = 0;
     'walk: while let Some(id) = queue.pop_front() {
-        if id == q.target {
-            break;
-        }
         let depth = a.distances[&id];
         if depth >= usize::from(q.depth.clamp(1, 3)) {
             continue;
@@ -276,14 +262,10 @@ fn walk(db: &Connection, q: &Query) -> Result<Answer> {
                         }
                         if !a.distances.contains_key(&next) {
                             a.distances.insert(next.clone(), depth + 1);
-                            prev.insert(next.clone(), id.clone());
                             queue.push_back(next);
                             a.nodes.push(n);
                         }
                         a.edges.push(e);
-                        if a.distances.contains_key(&q.target) {
-                            break 'walk;
-                        }
                     }
                     if page.more.is_empty() {
                         break;
@@ -291,17 +273,6 @@ fn walk(db: &Connection, q: &Query) -> Result<Answer> {
                     cursor = page.more;
                 }
             }
-        }
-    }
-    if a.distances.contains_key(&q.target) {
-        let mut current = q.target.clone();
-        a.path.push(current.clone());
-        while let Some(p) = prev.get(&current) {
-            current = p.clone();
-            a.path.push(current.clone());
-        }
-        if q.direction != "in" {
-            a.path.reverse()
         }
     }
     a.areas = enclosing(db, &a.nodes, q.planned)?;
@@ -334,13 +305,8 @@ pub fn run(db: &Connection, q: Query) -> Result<Answer> {
         "focus" if q.id.is_empty() || container(&get(db, &q.id, q.planned)?) => overview(db, &q),
         "focus" => walk(db, &q),
         "full" => full(db, &q),
-        "walk" => {
-            ensure!(
-                q.target.is_empty() || matches!(q.direction.as_str(), "in" | "out"),
-                "Choose one direction"
-            );
-            walk(db, &q)
-        }
+        "walk" => walk(db, &q),
+        "trace" => trace(db, &q),
         _ => bail!("Unknown operation"),
     }
 }

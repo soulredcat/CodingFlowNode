@@ -44,7 +44,7 @@ export function Name({ children, width, height }: { children: string; width: num
   const path = children.slice(0, children.length - short.length)
   return (
     <strong style={{ '--fit': fit(short, width, height) + 'px' } as CSSProperties}>
-      {path && <i>{path}</i>}
+      {path && <em>{path}</em>}
       {partsOf(short).map((part, i) => (
         <Fragment key={i}>
           {i > 0 && <wbr />}

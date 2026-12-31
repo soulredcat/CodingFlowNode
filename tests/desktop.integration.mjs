@@ -83,7 +83,7 @@ test(
       if (provided) {
         const from = 'native/src/main.rs::main',
           to = 'native/src/reader/mod.rs::serve'
-        const trace = await ask('trace_path', { handle, id: from, target: to, depth: 3 })
+        const trace = await ask('trace_path', { handle, id: from, target: to })
         assert.deepEqual(trace.structuredContent.path, [from, 'native/src/main.rs::run', to])
         assert.ok(trace.structuredContent.nodes.every((n) => !n.file && !n.summary))
       } else {

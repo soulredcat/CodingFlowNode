@@ -95,3 +95,56 @@ fn a_large_project_is_counted_exactly() {
     let found: u64 = part["edges"].as_array().unwrap().iter().map(|e| e["count"].as_u64().unwrap()).sum();
     assert_eq!((found, &part["partial"]), (expected, &json!(false)));
 }
+
+// The search leaves out what is planned, chooses the same route on any number of cores and gives up at its limit.
+#[test]
+fn long_routes_are_found_among_many_symbols() {
+    let dir = tempdir().unwrap();
+    const WIDE: usize = 6000;
+    const STEPS: usize = 199;
+    let id = |step: usize, i: usize| format!("s{step:03}-{i:04}");
+    let mut nodes = vec![json!({"id":"start","label":"start","type":"function"})];
+    nodes.push(json!({"id":"end","label":"end","type":"function"}));
+    nodes.push(json!({"id":"shortcut","label":"shortcut","type":"function","status":"planned"}));
+    let mut edges = vec![];
+    let mut call = |from: &str, to: &str| edges.push(json!({"from":from,"to":to,"type":"calls"}));
+    call("start", "shortcut");
+    call("shortcut", "end");
+    // Two wide layers on either side of a chain keep every core busy.
+    for i in (0..WIDE).rev() {
+        for step in [1, 2, STEPS - 2, STEPS - 1] {
+            nodes.push(json!({"id":id(step, i),"label":"f","type":"function"}));
+        }
+        call("start", &id(1, i));
+        call(&id(1, i), &id(2, (i + 1) % WIDE));
+        call(&id(2, i), "s003-0000");
+        call(&id(STEPS - 3, 0), &id(STEPS - 2, i));
+        call(&id(STEPS - 2, i), &id(STEPS - 1, (i + 1) % WIDE));
+        call(&id(STEPS - 1, i), "end");
+    }
+    for step in 3..=STEPS - 3 {
+        nodes.push(json!({"id":id(step, 0),"label":"f","type":"function"}));
+        if step < STEPS - 3 {
+            call(&id(step, 0), &id(step + 1, 0));
+        }
+    }
+    nodes.push(json!({"id":"beyond","label":"beyond","type":"function"}));
+    nodes.push(json!({"id":"far","label":"far","type":"function"}));
+    call("end", "beyond");
+    call("beyond", "far");
+    let map = build(dir.path(), json!({"version":1,"project":"long","nodes":nodes,"edges":edges}));
+
+    let trace = |to: &str, planned: bool| {
+        read(&map, json!({"op":"trace","id":"start","target":to,"kinds":["calls"],"planned":planned}))
+    };
+    let route = trace("end", false);
+    let path: Vec<&str> = route["path"].as_array().unwrap().iter().map(|id| id.as_str().unwrap()).collect();
+    assert_eq!(path.len(), STEPS + 1);
+    assert_eq!(path[..4], ["start", "s001-5999", "s002-0000", "s003-0000"]);
+    assert_eq!(route["edges"].as_array().unwrap().len(), STEPS);
+    assert_eq!(route["partial"], false);
+    assert_eq!(trace("end", true)["path"], json!(["start", "shortcut", "end"]));
+    assert_eq!(trace("beyond", false)["path"].as_array().unwrap().len(), 201);
+    let far = trace("far", false);
+    assert_eq!((&far["path"], &far["partial"]), (&json!([]), &json!(true)));
+}

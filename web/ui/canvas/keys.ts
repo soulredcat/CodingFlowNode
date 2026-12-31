@@ -5,6 +5,7 @@ import type { SymbolNode } from '../../domain/model'
 import { titleWidth, type Scene } from './layout'
 import type { Box } from './routing/paths'
 import { titleHeight } from './routing/regions'
+import { usual } from './Zoom'
 
 type Step = [number, number]
 const steps: Record<string, Step> = {
@@ -65,7 +66,7 @@ export function useKeys(m: MapState, scene: Scene, { selected, open, hover }: Lo
         ...{ x, y, width: scene.width, height: scene.size },
       })),
       ...scene.areas.map((region) => ({
-        key: 'a:' + region.area.id,
+        key: region.key,
         symbol: undefined,
         card: false,
         ...{ x: region.x, y: region.y, width: titleWidth(region), height: titleHeight },
@@ -116,10 +117,14 @@ export function useKeys(m: MapState, scene: Scene, { selected, open, hover }: Lo
         if (!place) return
         const [step, zoom] = [stepOf(event), zoomOf(event)]
         if (step) {
-          const next = neighbor(place, step[0] ? places.filter(({ card }) => card) : places, step)
+          // The steps of a route continue in the next row.
+          const next =
+            scene.rows && place.card && step[0]
+              ? places.find(({ card }, i) => card && i === places.indexOf(place) + step[0])
+              : neighbor(place, step[0] ? places.filter(({ card }) => card) : places, step)
           if (next) go(next.key)
         } else if (zoom) void zoomTo(getViewport().zoom * zoom)
-        else if (zoom === 0) void fitView({ padding: '6%', maxZoom: 1.15 })
+        else if (zoom === 0) void fitView(usual)
         else if (place.symbol && (event.key === 'Enter' || event.key === ' ')) open(place.symbol)
         else return
         event.preventDefault()

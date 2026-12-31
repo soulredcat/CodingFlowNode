@@ -15,7 +15,7 @@ export type Region = {
 type Item = { first: number; last: number; top: number; height: number; lane: boolean; move: (by: number) => void }
 
 export const titleHeight = 32
-const padding = 14
+export const padding = 14
 
 export const region = (key: string, slots: Slot[] = [], regions: Region[] = []): Region => ({
   key,

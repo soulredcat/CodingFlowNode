@@ -44,9 +44,9 @@ const tools = [
   tool('neighbors', 'Read incoming or outgoing call records.', ['handle', 'id', 'direction'], ['after', 'exact']),
   tool(
     'trace_path',
-    'Find a directed call path within three steps.',
+    'Find the shortest directed call path between two symbols.',
     ['handle', 'id', 'target'],
-    ['depth', 'exact']
+    ['exact']
   ),
   tool(
     'impact',

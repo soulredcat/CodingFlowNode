@@ -135,6 +135,48 @@
 .react-flow__edge:not(.route-muted):hover .react-flow__edge-path {
   stroke-width: 4;
 }
+.timeline button {
+  position: relative;
+  padding: 8px 4px;
+  gap: 10px;
+  margin: 2px 0;
+}
+.timeline b {
+  font-weight: 600;
+  color: var(--text);
+}
+.timeline small {
+  font-family: var(--mono);
+}
+/* Steps differ in height, so each one draws its own half of the connection. */
+.timeline button + button::before,
+.timeline button:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 15px;
+  top: -2px;
+  bottom: 50%;
+  border-left: 1px solid var(--accent);
+}
+.timeline button:not(:last-child)::after {
+  top: 50%;
+  bottom: -2px;
+}
+.timeline button > span {
+  background: var(--panel);
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+  display: grid;
+  place-content: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  z-index: 1;
+}
+.timeline .chosen > span {
+  background: var(--accent);
+  color: var(--ink);
+}
 .timeline button[data-tone] > span,
 .call-trail button[data-tone] span {
   color: var(--tone);
@@ -151,6 +193,7 @@
   background: var(--route-fill);
 }
 .timeline button[data-tone]::before,
+.timeline button[data-tone]::after,
 .call-trail button[data-tone]::after {
   border-left: 2px solid var(--route-border);
 }
