@@ -1,59 +1,26 @@
-import {
-  ReactFlow,
-  Handle,
-  Position,
-  useReactFlow,
-  ReactFlowProvider,
-  useViewport,
-  type NodeProps,
-} from '@xyflow/react'
-import { Minus, Plus, Maximize, ArrowRight, Repeat2, Palette, CircleDot } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { ReactFlow, useReactFlow, ReactFlowProvider, useViewport } from '@xyflow/react'
+import { Minus, Plus, Maximize, ArrowRight, Repeat2 } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { locationOf, proof, pathTo, type SymbolNode, type Relation } from '../../domain/model'
+import type { Folded } from '../../domain/groups'
 import type { MapState } from '../../domain/useMap'
 import { Kind } from '../panels/Tree'
-import { linkTone, legendEntries, type Route, type ColorMode } from '../../domain/routes'
-import { layout, paint } from './layout'
+import { layout } from './layout'
+import { paint } from './paint'
+import { Legend } from './Legend'
 import { Link } from './Link'
+import { AreaBox } from './nodes/AreaBox'
+import { Card, FoldedCard } from './nodes/Card'
 
-function Card({ data }: NodeProps) {
-  const symbol = data.symbol as SymbolNode
-  const route = data.route as Route
-  return (
-    <div
-      className={['card', data.active && 'active', data.compact && 'compact', symbol.planned && 'planned']
-        .filter(Boolean)
-        .join(' ')}
-      data-tone={route.tone}
-      data-role={route.role}
-      title={symbol.label + ' · ' + locationOf(symbol) + ' · ' + route.role}
-    >
-      <Handle type="target" position={Position.Left} />
-      <div className="route-role">
-        {data.step ? String(data.step) + ' · ' : ''}
-        {route.role}
-        {!!data.active && <CircleDot aria-label="Selected" />}
-      </div>
-      <div>
-        <Kind node={symbol} />
-        <strong>{symbol.label}</strong>
-      </div>
-      <span>
-        {symbol.planned ? 'Planned · ' : ''}
-        {locationOf(symbol).split(/[\\/]/).at(-1)}
-      </span>
-      <Handle type="source" position={Position.Right} />
-    </div>
-  )
-}
-const types = { card: Card }
+const types = { card: Card, folded: FoldedCard, area: AreaBox }
 const linkTypes = { link: Link }
+type LinkData = { relations: Relation[]; title: string; tone: string }
 
 function Zoom() {
   const { zoomIn, zoomOut, fitView } = useReactFlow()
   const { zoom } = useViewport()
   return (
-    <div className="zoom">
+    <div className="zoom" data-far={zoom < 0.55}>
       <button title="Zoom out" onClick={() => zoomOut()}>
         <Minus />
       </button>
@@ -69,57 +36,59 @@ function Zoom() {
   )
 }
 
-function Legend({ m, highlight, select }: { m: MapState; highlight: string; select: (key: string) => void }) {
-  const entries = legendEntries(m.graph.nodes.slice(0, 40).map((n) => m.routes.get(n.id)!))
-  return (
-    <div className="route-legend" role="group" aria-label="Map colors">
-      <label>
-        <Palette />
-        <select
-          aria-label="Color by"
-          value={m.colorBy}
-          onChange={(e) => {
-            select('')
-            m.setColorBy(e.target.value as ColorMode)
-          }}
-        >
-          <option value="role">Role</option>
-          <option value="file">File</option>
-        </select>
-      </label>
-      <div className="route-keys">
-        {entries.map(({ key, label, tone }) => (
-          <button
-            key={key}
-            aria-pressed={highlight === key}
-            title={'Highlight ' + key.replace(/^file:/, '')}
-            data-tone={tone}
-            onClick={() => select(highlight === key ? '' : key)}
-          >
-            <span>{label}</span>
-          </button>
-        ))}
-      </div>
-    </div>
-  )
+// Keep the whole map and the keyboard position in view after a group opens or folds.
+function Follow({ grouping, closed, level }: { grouping: string; closed: ReadonlySet<string>; level: string }) {
+  const { fitView } = useReactFlow()
+  const mounted = useRef(false)
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true
+      return
+    }
+    const frame = requestAnimationFrame(() => {
+      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      void fitView({ padding: '6%', maxZoom: 1.15, duration: still ? 0 : 220 })
+      if (level)
+        document
+          .querySelector<HTMLElement>('[data-level="' + CSS.escape(level) + '"] button')
+          ?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [grouping, closed])
+  return null
 }
 
 export function MapCanvas({ m }: { m: MapState }) {
-  const { graph, view, routes, colorBy } = m
+  const { graph, view, routes, colorBy, grouping, closed, setClosed } = m
+  const tints = m.tints.levels
   const [highlight, setHighlight] = useState('')
   const [hovered, setHovered] = useState('')
-  const [selected, setSelected] = useState<Relation[]>([])
-  const scene = useMemo(() => layout(graph, routes), [graph, routes])
+  const [selected, setSelected] = useState<LinkData | null>(null)
+  const [level, setLevel] = useState('')
+  const scene = useMemo(() => layout(graph, routes, grouping, closed), [graph, routes, grouping, closed])
+  const toggle = useCallback(
+    (id: string) => {
+      setLevel(id)
+      setSelected(null)
+      setHovered('')
+      setClosed((current) => {
+        const next = new Set(current)
+        if (!next.delete(id)) next.add(id)
+        return next
+      })
+    },
+    [setClosed]
+  )
   const selectedId = view.inspect || view.id
   const { nodes, edges } = useMemo(
-    () => paint(scene, routes, { mode: colorBy, selected: selectedId, highlight, hovered }),
-    [scene, routes, colorBy, selectedId, highlight, hovered]
+    () => paint(scene, routes, { mode: colorBy, selected: selectedId, highlight, hovered, tints, toggle }),
+    [scene, routes, colorBy, selectedId, highlight, hovered, tints, toggle]
   )
   const labels = new Map(graph.nodes.map((n) => [n.id, n.label]))
-  const edge = selected[0]
+  const pairs = new Set(selected?.relations.map((e) => e.from + '\n' + e.to))
   return (
     <>
-      <Legend m={m} highlight={highlight} select={setHighlight} />
+      <Legend m={m} scene={scene} highlight={highlight} select={setHighlight} />
       <div className="graph dots">
         <ReactFlowProvider>
           <ReactFlow
@@ -137,22 +106,25 @@ export function MapCanvas({ m }: { m: MapState }) {
             deleteKeyCode={null}
             proOptions={{ hideAttribution: true }}
             onPaneClick={() => {
-              setSelected([])
+              setSelected(null)
               setHighlight('')
             }}
-            onEdgeClick={(_, e) => setSelected(e.data!.group as Relation[])}
+            onEdgeClick={(_, e) => setSelected(e.data as LinkData)}
             onNodeMouseEnter={(_, item) => {
-              if (view.mode !== 'trace') setHovered((item.data.symbol as SymbolNode).id)
+              if (view.mode !== 'trace' && item.data.card) setHovered(String(item.data.card))
             }}
             onNodeMouseLeave={() => setHovered('')}
             onNodeClick={(_, item) => {
-              setSelected([])
+              setSelected(null)
+              if (item.data.folded) toggle((item.data.folded as Folded).id)
+              if (!item.data.symbol) return
               const id = (item.data.symbol as SymbolNode).id
               if (view.mode === 'focus') m.focus(id)
               else m.update({ inspect: id }, true)
               m.showInspector(true)
             }}
           />
+          <Follow grouping={grouping} closed={closed} level={level} />
           <Zoom />
         </ReactFlowProvider>
         {scene.limited && (
@@ -160,17 +132,13 @@ export function MapCanvas({ m }: { m: MapState }) {
             Dense map · Show all loaded rows <ArrowRight />
           </button>
         )}
-        {edge && (
-          <section
-            className="edge-note"
-            data-tone={linkTone(routes.get(edge.from)!, routes.get(edge.to)!, colorBy)}
-          >
-            <button onClick={() => setSelected([])}>Close</button>
-            <strong>
-              {labels.get(edge.from)} → {labels.get(edge.to)}
-            </strong>
-            {selected.map((e) => (
+        {selected && (
+          <section className="edge-note" data-tone={selected.tone}>
+            <button onClick={() => setSelected(null)}>Close</button>
+            <strong>{selected.title}</strong>
+            {selected.relations.map((e) => (
               <p key={e.id}>
+                {pairs.size > 1 && labels.get(e.from) + ' → ' + labels.get(e.to) + ' · '}
                 {e.type} · {proof([e])} {e.label}
               </p>
             ))}

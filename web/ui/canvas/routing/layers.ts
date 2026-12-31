@@ -1,41 +1,13 @@
+import { settle, type Region } from './regions'
+
 export type Slot = { key: string; rank: number; size: number; y: number; lane?: boolean }
 export type Span = { from: string; to: string }
 type Pair = { left: Slot; right: Slot }
 
 const laneSize = 14
 
-function room(above: Slot, below: Slot, gap: number) {
-  const space = above.lane && below.lane ? 2 : above.lane || below.lane ? 12 : gap
-  return (above.size + below.size) / 2 + space
-}
-
-// Sort a column by wanted position, then find the closest positions that keep every slot apart.
-function settle(column: Slot[], gap: number, wanted: (slot: Slot) => number) {
-  const order = column
-    .map((slot, index) => ({ slot, index, y: wanted(slot) }))
-    .sort((a, b) => a.y - b.y || a.index - b.index)
-  const offsets: number[] = []
-  const blocks: { sum: number; count: number }[] = []
-  order.forEach(({ slot, y }, i) => {
-    offsets.push(i ? offsets[i - 1] + room(order[i - 1].slot, slot, gap) : 0)
-    const block = { sum: y - offsets[i], count: 1 }
-    while (blocks.length && blocks.at(-1)!.sum / blocks.at(-1)!.count >= block.sum / block.count) {
-      const previous = blocks.pop()!
-      block.sum += previous.sum
-      block.count += previous.count
-    }
-    blocks.push(block)
-  })
-  let i = 0
-  for (const { sum, count } of blocks) {
-    for (const end = i + count; i < end; i++) {
-      column[i] = order[i].slot
-      column[i].y = sum / count + offsets[i]
-    }
-  }
-}
-
-function quality(pairs: Pair[]) {
+// Weigh crossings against the height of the map, because a tall map shrinks everything on screen.
+function cost(pairs: Pair[], height: number) {
   let crossings = 0
   let length = 0
   pairs.forEach((a, i) => {
@@ -44,11 +16,32 @@ function quality(pairs: Pair[]) {
       if (a.left.rank === b.left.rank && (a.left.y - b.left.y) * (a.right.y - b.right.y) < 0) crossings++
     }
   })
-  return { crossings, length }
+  return crossings * 60 + height + length / Math.max(1, pairs.length)
+}
+
+// Find the innermost region that holds both ends of each link.
+function shared(root: Region) {
+  const outside = new Map<Region, Region>()
+  const home = new Map<string, Region>()
+  const visit = (target: Region) => {
+    for (const { key } of target.slots) home.set(key, target)
+    for (const child of target.regions) {
+      outside.set(child, target)
+      visit(child)
+    }
+  }
+  visit(root)
+  return ({ from, to }: Span) => {
+    const around = new Set<Region>()
+    for (let at = home.get(from); at; at = outside.get(at)) around.add(at)
+    let at = home.get(to)!
+    while (!around.has(at)) at = outside.get(at)!
+    return at
+  }
 }
 
 // Links that skip a column reserve an empty lane there, so they never run behind an unrelated card.
-export function arrange(cards: Slot[], links: Span[], gap: number) {
+export function arrange(root: Region, cards: Slot[], links: Span[], gap: number) {
   const byKey = new Map(cards.map((card) => [card.key, card]))
   const columns = new Map<number, Slot[]>()
   const place = (slot: Slot) => {
@@ -56,6 +49,7 @@ export function arrange(cards: Slot[], links: Span[], gap: number) {
     columns.get(slot.rank)!.push(slot)
   }
   cards.forEach(place)
+  const regionOf = shared(root)
   const pairs: Pair[] = []
   const lanes = links.map(({ from, to }, i) => {
     const source = byKey.get(from)!
@@ -68,6 +62,7 @@ export function arrange(cards: Slot[], links: Span[], gap: number) {
       place(slot)
       lane.push(slot)
     }
+    if (lane.length) regionOf(links[i]).slots.push(...lane)
     const chain = [source, ...lane, target]
     chain.slice(1).forEach((slot, k) => {
       pairs.push(step > 0 ? { left: chain[k], right: slot } : { left: slot, right: chain[k] })
@@ -84,22 +79,24 @@ export function arrange(cards: Slot[], links: Span[], gap: number) {
   }
   const ranks = [...columns.keys()].sort((a, b) => a - b)
   const slots = [...columns.values()].flat()
-  for (const rank of ranks) settle(columns.get(rank)!, gap, () => 0)
+  settle(root, gap)
 
-  let best = { ...quality(pairs), y: slots.map((slot) => slot.y) }
+  let best = { score: Infinity, y: slots.map((slot) => slot.y) }
   for (let pass = 0; pass < 12; pass++) {
     const forward = pass % 2 === 0
     for (const rank of forward ? ranks : ranks.toReversed()) {
-      settle(columns.get(rank)!, gap, (slot) => {
+      const wanted = columns.get(rank)!.map((slot) => {
         const near = forward ? before.get(slot) : after.get(slot)
         const linked = pass < 8 ? near : [...(before.get(slot) ?? []), ...(after.get(slot) ?? [])]
         return linked?.length ? linked.reduce((sum, { y }) => sum + y, 0) / linked.length : slot.y
       })
+      columns.get(rank)!.forEach((slot, i) => (slot.y = wanted[i]))
+      settle(root, gap)
     }
-    const score = quality(pairs)
-    if (score.crossings < best.crossings || (score.crossings === best.crossings && score.length < best.length))
-      best = { ...score, y: slots.map((slot) => slot.y) }
+    const score = cost(pairs, root.bottom - root.top)
+    if (score < best.score) best = { score, y: slots.map((slot) => slot.y) }
   }
   slots.forEach((slot, i) => (slot.y = best.y[i]))
+  settle(root, gap)
   return lanes
 }

@@ -92,6 +92,7 @@ async function share(reader, window, expire) {
             ...base,
             ...result,
             nodes: result.nodes.map(({ id, label, type }) => ({ id, label, type })),
+            areas: undefined,
             edges: result.edges.map(({ from, to, type, evidence }) => ({ from, to, type, evidence })),
           }
         }

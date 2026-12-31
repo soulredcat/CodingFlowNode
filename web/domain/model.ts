@@ -11,6 +11,7 @@ export type SymbolNode = {
   summary?: string
   signature?: string
   status?: string
+  group?: string | null
 }
 export type Relation = {
   id: string
@@ -50,6 +51,7 @@ export type Answer = {
   edges: Relation[]
   partial: boolean
   path: string[]
+  areas: SymbolNode[]
   more: string
   distances: Record<string, number>
 }
@@ -83,6 +85,7 @@ export const empty = (): Answer => ({
   more: '',
   partial: false,
   path: [],
+  areas: [],
   distances: Object.create(null),
 })
 export const locationOf = (n: SymbolNode) => [n.file, n.line].filter(Boolean).join(':') || n.type

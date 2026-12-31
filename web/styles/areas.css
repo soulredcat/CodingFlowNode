@@ -1,0 +1,87 @@
+.area,
+.tinted {
+  --tint: oklch(from var(--tone) l c calc(h + var(--shift)));
+  height: 100%;
+}
+.area {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 48%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--tint) var(--strength), transparent);
+}
+.area[data-kind='group'] {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--tint) 72%, transparent);
+}
+.area > button {
+  pointer-events: auto;
+  min-height: 0;
+  gap: 7px;
+  padding: 0 12px;
+  font-size: 13px;
+  color: var(--text);
+}
+.area > button > svg {
+  color: var(--tint);
+}
+.area > button:hover,
+.area > button:focus-visible {
+  color: var(--text);
+}
+.graph:has(.zoom[data-far='true']) .area > button {
+  font-size: 21px;
+}
+.area > button svg.lucide {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.area strong {
+  font-weight: 620;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.area[data-kind='group'] strong {
+  color: var(--text);
+  font-weight: 700;
+}
+.area small {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.card.folded {
+  --tone: var(--tint);
+  --route-fill: color-mix(in srgb, var(--tint) 20%, var(--panel));
+  --route-border: color-mix(in srgb, var(--tint) 72%, var(--panel));
+  border-style: solid;
+  box-shadow:
+    0 7px 0 -3px var(--panel),
+    0 7px 0 -1.5px var(--route-border);
+}
+.card.folded:hover,
+.card.folded.active {
+  box-shadow:
+    0 0 0 1.5px var(--tone),
+    0 8px 0 -3px var(--panel),
+    0 8px 0 -1.5px var(--tone);
+}
+.card.folded .route-role {
+  text-transform: none;
+  letter-spacing: 0;
+}
+.card.folded .route-role button {
+  padding: 2px;
+  min-height: 0;
+  color: var(--tone);
+}
+.fold-all {
+  display: flex;
+  gap: 2px;
+}
+.fold-all button {
+  min-height: 30px;
+  padding: 5px;
+}
+.fold-all button svg {
+  width: 16px;
+  height: 16px;
+}

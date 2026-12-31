@@ -29,6 +29,7 @@ pub struct Answer {
     partial: bool,
     distances: HashMap<String, usize>,
     path: Vec<String>,
+    areas: Vec<Value>,
 }
 
 fn node(row: &Row) -> rusqlite::Result<Value> {
@@ -162,6 +163,30 @@ fn adjacent(db: &Connection, q: &Query, id: &str, inbound: bool, after: &str) ->
     Ok(result)
 }
 
+// Collect every enclosing symbol, nearest levels first, within the space left in one response.
+fn enclosing(db: &Connection, nodes: &[Value], planned: bool) -> Result<Vec<Value>> {
+    let mut seen = std::collections::HashSet::new();
+    let mut queue: VecDeque<String> =
+        nodes.iter().filter_map(|n| n["parent"].as_str()).map(String::from).collect();
+    let mut areas = vec![];
+    let mut bytes = 0;
+    while let Some(id) = queue.pop_front() {
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        let item = get(db, &id, planned)?;
+        let area = json!({"id":item["id"],"parent":item["parent"],"label":item["label"],
+            "type":item["type"],"group":item["group"]});
+        bytes += area.to_string().len();
+        if bytes > 120000 {
+            break;
+        }
+        queue.extend(item["parent"].as_str().map(String::from));
+        areas.push(area);
+    }
+    Ok(areas)
+}
+
 fn walk(db: &Connection, q: &Query) -> Result<Answer> {
     let mut a = Answer::default();
     a.nodes.push(get(db, &q.id, q.planned)?);
@@ -224,6 +249,7 @@ fn walk(db: &Connection, q: &Query) -> Result<Answer> {
             a.path.reverse()
         }
     }
+    a.areas = enclosing(db, &a.nodes, q.planned)?;
     Ok(a)
 }
 

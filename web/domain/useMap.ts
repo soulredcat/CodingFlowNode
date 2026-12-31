@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo, useRef } from 'react'
 import { empty, type Answer, type Query, type Source, type Session, type SymbolNode } from './model'
+import { closedAround, hasNamedGroups, tintGroups, type Grouping, type TintMemory } from './groups'
 import { routeColors, type ColorMode } from './routes'
 export function usePage(source: Source, query?: Query) {
   const key = JSON.stringify(query)
@@ -118,8 +119,26 @@ export function useMap(session: Session, original: Source) {
       }),
     }
   }, [result.data, mode])
-  const [colorBy, setColorBy] = useState<ColorMode>('role')
-  const routes = useMemo(() => routeColors(graph, view.id, colorBy), [graph, view.id, colorBy])
+  const [chosenGrouping, setGrouping] = useState<Grouping>('named')
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
+  const named = useMemo(() => hasNamedGroups(graph), [graph])
+  const grouping = chosenGrouping === 'named' && !named ? 'folder' : chosenGrouping
+  const memory = useRef<TintMemory>({ tones: new Map(), places: new Map() })
+  const tints = useMemo(() => tintGroups(graph, grouping, memory.current), [graph, grouping])
+  const [chosenColor, setColorBy] = useState<ColorMode>('role')
+  const colorBy = chosenColor === 'group' && grouping === 'off' ? 'role' : chosenColor
+  const routes = useMemo(
+    () => routeColors(graph, view.id, colorBy, tints.symbols),
+    [graph, view.id, colorBy, tints]
+  )
+  // Moving to another symbol opens the groups around it. Other folded groups stay folded.
+  const revealed = useRef('')
+  useEffect(() => {
+    if (!view.id || revealed.current === view.id || !graph.nodes.some((n) => n.id === view.id)) return
+    revealed.current = view.id
+    const around = closedAround(graph, grouping, closed, view.id)
+    if (around.length) setClosed(new Set([...closed].filter((level) => !around.includes(level))))
+  }, [graph, view.id])
   const impact = (start: string) =>
     update({
       id: start,
@@ -158,6 +177,12 @@ export function useMap(session: Session, original: Source) {
     routes,
     colorBy,
     setColorBy,
+    tints,
+    named,
+    grouping,
+    setGrouping,
+    closed,
+    setClosed,
     isPartial,
     overlay,
     setOverlay,

@@ -6,6 +6,7 @@ import {
   FileCode2,
   Braces,
   Box,
+  Boxes,
   Pin,
   Flag,
   PanelLeftClose,
@@ -33,7 +34,9 @@ export function Kind({ node, expanded = false }: { node: SymbolNode; expanded?: 
               ? FileText
               : node.type === 'external'
                 ? Globe
-                : Box
+                : node.type === 'group'
+                  ? Boxes
+                  : Box
   return <Icon className={node.type === 'function' ? 'mint' : ''} />
 }
 export function Tree({ m }: { m: MapState }) {

@@ -1,8 +1,10 @@
-import type { Answer, SymbolNode } from './model'
+import type { Answer, Relation, SymbolNode } from './model'
 
-export type ColorMode = 'role' | 'file'
+export type ColorMode = 'role' | 'file' | 'group'
 const palette = ['blue', 'mint', 'violet', 'amber', 'rose', 'cyan', 'orange', 'lime', 'pink'] as const
-type Tone = (typeof palette)[number] | 'slate'
+export type Tone = (typeof palette)[number] | 'slate'
+// The shift turns the hue a little, so sibling subgroups differ while keeping the color of their parent.
+export type Tint = { tone: Tone; shift: number; key: string; label: string }
 export type Route = {
   rank: number
   role: string
@@ -11,9 +13,11 @@ export type Route = {
   label: string
 }
 
-function reachable(graph: Answer, root: string, reverse: boolean) {
+type Ends = Pick<Relation, 'from' | 'to'>
+
+function reachable(edges: Ends[], root: string, reverse: boolean) {
   const links = new Map<string, string[]>()
-  for (const { from, to } of graph.edges) {
+  for (const { from, to } of edges) {
     const [a, b] = reverse ? [to, from] : [from, to]
     if (!links.has(a)) links.set(a, [])
     links.get(a)!.push(b)
@@ -26,15 +30,17 @@ function reachable(graph: Answer, root: string, reverse: boolean) {
 }
 
 // Columns follow call direction. Symbols off the route sit one step from the card that links to them.
-function columns(graph: Answer, incoming: Map<string, number>, outgoing: Map<string, number>) {
+export function columns(ids: string[], edges: Ends[], root: string) {
+  const incoming = reachable(edges, root, true)
+  const outgoing = reachable(edges, root, false)
   const ranks = new Map<string, number>()
-  for (const { id } of graph.nodes) {
+  for (const id of ids) {
     const ahead = outgoing.get(id) ?? Infinity
     const behind = incoming.get(id) ?? Infinity
     if (ahead < Infinity || behind < Infinity) ranks.set(id, ahead <= behind ? ahead : -behind)
   }
   for (const [id, rank] of ranks) {
-    for (const { from, to } of graph.edges) {
+    for (const { from, to } of edges) {
       if (from === id && !ranks.has(to)) ranks.set(to, rank + 1)
       if (to === id && !ranks.has(from)) ranks.set(from, rank - 1)
     }
@@ -42,9 +48,9 @@ function columns(graph: Answer, incoming: Map<string, number>, outgoing: Map<str
   return ranks
 }
 
-function fileTone(file: string, taken: Set<Tone>) {
+export function pickTone(name: string, taken: Set<Tone>) {
   let slot = 0
-  for (const char of file) slot = (31 * slot + char.charCodeAt(0)) % palette.length
+  for (const char of name) slot = (31 * slot + char.charCodeAt(0)) % palette.length
   for (let i = 0; i < palette.length; i++) {
     const tone = palette[(slot + i) % palette.length]
     if (!taken.has(tone)) return tone
@@ -58,17 +64,21 @@ function fileColors(nodes: SymbolNode[]) {
   if (nodes.some((n) => !n.file && n.type === 'external')) used.add('amber')
   const colors = new Map<string, Tone>()
   for (const file of files) {
-    const tone = fileTone(file, used)
+    const tone = pickTone(file, used)
     colors.set(file, tone)
     used.add(tone)
   }
   return colors
 }
 
-export function routeColors(graph: Answer, root: string, mode: ColorMode) {
-  const incoming = reachable(graph, root, true)
-  const outgoing = reachable(graph, root, false)
-  const ranks = columns(graph, incoming, outgoing)
+export function routeColors(graph: Answer, root: string, mode: ColorMode, tints: Map<string, Tint>) {
+  const incoming = reachable(graph.edges, root, true)
+  const outgoing = reachable(graph.edges, root, false)
+  const ranks = columns(
+    graph.nodes.map((n) => n.id),
+    graph.edges,
+    root
+  )
   const trace = graph.path
   const files = mode === 'file' ? fileColors(graph.nodes) : new Map<string, Tone>()
   const routes = new Map<string, Route>()
@@ -103,13 +113,19 @@ export function routeColors(graph: Answer, root: string, mode: ColorMode) {
         label = key = external ? 'External' : 'No file'
       }
     }
+    if (mode === 'group') {
+      const tint = tints.get(id)
+      tone = tint?.tone ?? 'slate'
+      label = tint?.label ?? 'No group'
+      key = tint ? 'area:' + tint.key : label
+    }
     routes.set(id, { role, rank, key, label, tone })
   }
   return routes
 }
 
 export function linkTone(source: Route, target: Route, mode: ColorMode) {
-  if (mode === 'file') return target.tone
+  if (mode !== 'role') return target.tone
   const looped = ({ role }: Route) => role === 'Cycle' || role === 'Focus'
   if (source === target || (looped(source) && looped(target))) return 'rose'
   if (source.role === 'Start' && target.role === 'Via') return source.tone
@@ -133,6 +149,6 @@ export function legendEntries(routes: Route[]) {
   return Array.from(entries.values(), ({ key, label, tone }) => ({
     key,
     tone,
-    label: duplicate.has(label) ? key.replace(/^file:/, '') : label,
+    label: duplicate.has(label) ? key.replace(/^(?:file|area):/, '') : label,
   }))
 }

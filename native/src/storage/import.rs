@@ -77,16 +77,21 @@ fn required<'a>(row: &'a Value, key: &str) -> Result<&'a str> {
     ensure!(!text.trim().is_empty() && text.len() <= 2048 && !text.contains('\0'), "Invalid {key}");
     Ok(text)
 }
+// A group is a path such as engine/cache. Every part needs a name.
+fn group(path: &str) -> bool {
+    path.len() <= 2048 && !path.contains('\0') && path.split('/').all(|part| !part.trim().is_empty())
+}
 pub(super) fn node(db: &Connection, row: Value) -> Result<()> {
     let id = required(&row, "id")?;
     let label = required(&row, "label")?;
     let kind = required(&row, "type")?;
     let mut data = json!({});
-    for key in ["file", "summary", "signature", "tags", "line", "end_line", "status", "parent"] {
+    for key in ["file", "summary", "signature", "tags", "line", "end_line", "status", "parent", "group"] {
         if let Some(val) = row.get(key) {
             let valid = match key {
                 "tags" => val.as_array().is_some_and(|xs| xs.iter().all(Value::is_string)),
                 "line" | "end_line" => val.as_u64().is_some_and(|n| n > 0),
+                "group" => val.as_str().is_some_and(group),
                 _ => val.is_string(),
             };
             ensure!(valid, "Invalid {key}");

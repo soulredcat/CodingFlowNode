@@ -135,6 +135,35 @@ fn typed_paths_preserve_direction_evidence_and_multiplicity() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn walks_include_named_groups_and_every_enclosing_level() {
+    let dir = tempdir().unwrap();
+    let mut data = fixture();
+    let nodes = data["nodes"].as_array_mut().unwrap();
+    nodes[3]["parent"] = json!("level299");
+    for i in 0..300 {
+        let mut level = json!({"id":format!("level{i}"),"label":"nested","type":"folder"});
+        if i > 0 {
+            level["parent"] = json!(format!("level{}", i - 1));
+        }
+        nodes.push(level);
+    }
+    nodes[4]["group"] = json!("engine/cache/rows");
+    let map = build(dir.path(), data.clone());
+    let result = read(&map, json!({"op":"walk","id":"a","depth":1,"direction":"out"}));
+    let areas = result["areas"].as_array().unwrap();
+    assert_eq!(areas.len(), 301);
+    assert_eq!(areas[0]["id"], "file");
+    assert_eq!(areas[300]["group"], "engine/cache/rows");
+    for path in ["", "engine//cache", "/db", " "] {
+        data["nodes"][0]["group"] = json!(path);
+        let input = dir.path().join("bad.json");
+        fs::write(&input, data.to_string()).unwrap();
+        assert!(!tool().arg(input).arg(dir.path().join("bad.cfn")).status().unwrap().success());
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn pagination_keeps_duplicate_labels_distinct() {
     let dir = tempdir().unwrap();
     let nodes: Vec<_> =

@@ -22,6 +22,7 @@ export async function preview(file: File): Promise<{ session: Session; query: So
     for (const key of ['file', 'summary', 'signature', 'parent', 'status'])
       if (key in n && typeof n[key] !== 'string') throw Error('Invalid symbol field: ' + key)
     if ('tags' in n && (!Array.isArray(n.tags) || !n.tags.every(text))) throw Error('Invalid tags.')
+    if ('group' in n && !(text(n.group) && n.group.split('/').every(text))) throw Error('Invalid group path.')
     if ('line' in n && (!Number.isSafeInteger(n.line) || n.line < 1)) throw Error('Invalid line.')
     nodes.set(n.id, { ...n, planned: Object.hasOwn(n, 'status'), children: false })
   }
@@ -180,6 +181,10 @@ export async function preview(file: File): Promise<{ session: Session; query: So
       }
       if (q.direction !== 'in') a.path.reverse()
     }
+    const enclosing = new Set<string>()
+    for (const { parent } of a.nodes)
+      for (let at = parent; at && !enclosing.has(at); at = nodes.get(at)!.parent) enclosing.add(at)
+    a.areas = Array.from(enclosing, get)
     return a
   }
   return { session, query: async (q) => run(q) }
