@@ -1,5 +1,6 @@
 import {
   gatesAfter,
+  partsOf,
   progressOf,
   problemsOf,
   readyTasks,
@@ -10,7 +11,7 @@ import {
 } from './rules.mjs'
 import { lastWord, openAbout } from './reasons.mjs'
 import { nameOf } from './schema.mjs'
-import { goalOf, treeOf } from './tree.mjs'
+import { goalOf, inside, tasksOf, treeOf } from './tree.mjs'
 /** @typedef {import('./schema.mjs').Project} Project @typedef {import('./schema.mjs').Entry} Entry */
 /** @typedef {{ section: import('./schema.mjs').Section, id: string, text: string }} Finding */
 
@@ -38,21 +39,39 @@ export function phasesFor(p, goal) {
   return p.list('roadmap').filter((phase) => family.has(goalOf(p, phase.id) ?? ''))
 }
 
+// The phases that are not finished. Those inside another one come before it, because it needs them.
+/** @param {Project} p @returns {Entry[]} */
+function openPhases(p) {
+  const { phases } = treeOf(p)
+  const depth = (phase) => phases.places.get(phase.id)?.depth ?? 0
+  const end = (phase) => (phases.places.get(phase.id)?.at ?? 0) + (phases.places.get(phase.id)?.below ?? 0)
+  return phases.order
+    .filter((phase) => phaseState(p, phase.id) !== 'done')
+    .sort((a, b) => end(a) - end(b) || depth(b) - depth(a))
+}
+
 // The phase that the project works on now: the first one that is not finished. Leftovers with a low priority do not
 // keep the project there.
 /** @param {Project} p @returns {Entry | undefined} */
 export function currentPhase(p) {
-  // The phases inside another one come before it, because it is not finished without them.
-  const { phases, tasksIn } = treeOf(p)
-  const depth = (phase) => phases.places.get(phase.id)?.depth ?? 0
-  const end = (phase) => (phases.places.get(phase.id)?.at ?? 0) + (phases.places.get(phase.id)?.below ?? 0)
-  const open = phases.order
-    .filter((phase) => phaseState(p, phase.id) !== 'done')
-    .sort((a, b) => end(a) - end(b) || depth(b) - depth(a))
+  const { tasksIn } = treeOf(p)
+  const open = openPhases(p)
   const left = (phase) => (tasksIn.get(phase.id) ?? []).filter((task) => task.status !== 'done')
   return (
     open.find((phase) => !left(phase).length || left(phase).some((task) => task.priority !== 'low')) ?? open[0]
   )
+}
+
+// The first gate that has to pass now, because nothing but leftovers is open before it.
+/** @param {Project} p */
+function dueGate(p) {
+  for (const phase of openPhases(p)) {
+    const work = tasksOf(p, phase.id).filter((task) => !partsOf(p, task).length)
+    const empty = inside(treeOf(p).phases, phase.id).some(({ id }) => phaseState(p, id) === 'planned')
+    if (empty || work.some((task) => task.status !== 'done' && task.priority !== 'low')) continue
+    const gate = gatesAfter(p, phase.id).find((gate) => stateOf(p, gate, { phase: phase.id }) !== 'passed')
+    if (gate) return { phase, gate }
+  }
 }
 
 /** @param {Project} p @param {Entry} request */
@@ -64,6 +83,13 @@ const answered = (p, request) =>
   (request.tasks?.length
     ? !openTasksOf(p, request).length
     : !!request.goal && p.get('goals', request.goal)?.status === 'done')
+
+// An open issue whose tasks are all done was solved, or somebody forgot a part of it.
+/** @param {Project} p @param {Entry} issue */
+const handled = (p, issue) =>
+  issue.status === 'open' &&
+  !!issue.tasks?.length &&
+  issue.tasks.every((id) => p.get('tasks', id)?.status === 'done')
 
 // What leaves the direction of a project unclear. An agent would have to guess here.
 /** @param {Project} p @returns {Finding[]} */
@@ -104,7 +130,8 @@ export function gapsOf(p) {
   for (const issue of p.list('issues')) {
     if (issue.status !== 'open' || issue.severity === 'low') continue
     const work = (issue.tasks ?? []).map((id) => p.get('tasks', id))
-    if (!work.some((task) => task && task.status !== 'done'))
+    if (handled(p, issue)) note('issues', 'Its tasks are done. Close it with its fix, or add a task', issue)
+    else if (!work.some((task) => task && task.status !== 'done'))
       note('issues', 'No open task takes care of it', issue)
   }
   if (goals.length && !p.list('limits').length) note('limits', 'Nothing says what the project will not do')
@@ -141,6 +168,9 @@ export function nextStep(p, me) {
     )
   if (!p.list('goals').length)
     return 'Write down what the owner wants before you start: save their words as a request, then goals with criteria, limits, phases and tasks. One call of project_save can hold all of them.'
+  const solved = p.list('issues').find((issue) => handled(p, issue))
+  if (solved)
+    return `Check ${named(solved)}, because its tasks are done. Set it to fixed with its cause and fix, or add a task for what is left.`
   for (const request of p.list('requests')) {
     if (answered(p, request))
       return `Compare ${named(request)} with what was done, then set it to done or add what is missing.`
@@ -163,6 +193,9 @@ export function nextStep(p, me) {
   if (blocker && !tasks.some((task) => blocker.tasks?.includes(task.id) && task.status !== 'done'))
     return `Clear the blocker ${named(blocker)} first. Add a task for it and claim it.`
   const [ready] = readyTasks(p).sort((a, b) => urgent(b) - urgent(a))
+  const due = dueGate(p)
+  if (due && (!ready || ready.priority === 'low'))
+    return `Get ${named(due.gate)} of ${named(due.phase)} to pass${due.gate.check ? ': ' + due.gate.check : ''}. Save the result as evidence with this gate and phase.`
   if (ready) {
     const phase = p.get('roadmap', treeOf(p).phaseOf.get(ready.id))
     const goal = p.get('goals', goalOf(p, phase?.id))
@@ -172,12 +205,6 @@ export function nextStep(p, me) {
     return `Claim ${named(ready)}${why ? ' for ' + why : ''}.`
   }
   const waiting = tasks.filter((task) => task.status === 'todo')
-  const phase = currentPhase(p)
-  if (phase && phaseState(p, phase.id) === 'gate') {
-    const gate = gatesAfter(p, phase.id).find((gate) => stateOf(p, gate, { phase: phase.id }) !== 'passed')
-    if (gate)
-      return `Get ${named(gate)} of ${named(phase)} to pass${gate.check ? ': ' + gate.check : ''}. Save the result as evidence with this gate and phase.`
-  }
   const active = tasks.filter((task) => ['doing', 'review', 'blocked'].includes(task.status ?? ''))
   if (waiting.length || active.length) {
     const held = waiting.flatMap((task) => waitsFor(p, task).slice(0, 1))

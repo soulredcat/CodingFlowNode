@@ -62,7 +62,7 @@ export const tools = [
   ),
   tool(
     'project_save',
-    'Add an entry, or change fields of the one with this id. null clears a field. To write a whole plan at once, pass entries: [{part, id, fields}] instead. They may name each other by the ids you choose, and either all are saved or none. The part project holds name and summary, a few sentences about what the project is. Parts and fields:\n' +
+    'Add an entry, or change fields of the one with this id. null clears a field. To write a whole plan at once, pass entries: [{part, id, fields, before}] instead. They may name each other by the ids you choose, and either all are saved or none. The part project holds name and summary, a few sentences about what the project is. Parts and fields:\n' +
       Object.entries(sections)
         .filter(([name]) => !['agents', 'sessions', 'discussions'].includes(name))
         .map(describe)
@@ -71,6 +71,10 @@ export const tools = [
       part: { ...part, enum: ['project', ...part.enum] },
       id: line,
       fields: { type: 'object' },
+      before: {
+        type: 'string',
+        description: 'Move the entry before the one with this id. Phases are worked on in their order.',
+      },
       entries: { type: 'array', items: { type: 'object' } },
     }
   ),

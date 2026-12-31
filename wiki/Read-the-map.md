@@ -52,7 +52,7 @@ The **Structure** tab shows how the project is organized: folders first, then fi
 - Each box counts everything inside it, at any depth.
 - Click a box to open it and see its details. Click it again to close it. The arrow opens and closes it without changing the details.
 - **Next level** opens every folder in view. Files stay closed until you click them.
-- Drag the empty space or scroll to move around, and use the buttons at the bottom left to change the size.
+- Drag the empty space or scroll to move around, and use **−** and **+** at the top to change the size.
 - With a [project file](Work-with-agents.md), blue numbers count the tasks in progress and red ones the open issues.
 
 The selected box is also the focus of the **Nodes** tab, so you can switch between both at any time.

@@ -65,12 +65,12 @@ The **Todo** tab shows all phases with their sub-phases, tasks and subtasks, as 
 | `project_context` | Returns what matters for one task or some symbols: rules, boundaries, decisions, notes, failed attempts, issues and who else works there |
 | `task_report` | Reports finished steps, evidence, notes and the new status |
 | `discuss` | Opens a discussion, answers in it, or settles it with an outcome |
-| `project_save`, `project_remove` | Adds, changes or removes any other entry, or saves a whole plan at once |
+| `project_save`, `project_remove` | Adds, changes, moves or removes any other entry, or saves a whole plan at once |
 | `project_list` | Reads or searches the entries |
 | `project_check` | Returns the next step, what needs attention and what is unclear |
 | `project_end` | Closes the session with a summary and the next step |
 
-A task is only **done** when all its steps and subtasks are finished and every gate has passed evidence. The tools refuse anything else and say what is missing. A phase only starts when the gates of the phases before it have passed.
+A task is only **done** when all its steps and subtasks are finished and every gate has passed evidence. The tools refuse anything else and say what is missing. A phase only starts when the gates of the phases before it have passed. If another phase should come first, ask an agent to move it.
 
 An agent works on one task at a time. If it stops in the middle, the task appears under **Needs attention**, and another agent can take it over.
 

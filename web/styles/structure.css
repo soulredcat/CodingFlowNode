@@ -5,13 +5,23 @@
   cursor: grab;
   scrollbar-width: thin;
 }
+/* Floating buttons would cover the first folders. */
+.toolbar .zoom {
+  position: static;
+  height: 35px;
+}
+.toolbar .zoom button {
+  min-height: 27px;
+  padding: 3px 8px;
+  font: 13px var(--mono);
+}
 .structure:active {
   cursor: grabbing;
 }
 .levels {
   --line-color: var(--outline);
   width: max-content;
-  padding: 12px 40px 80px 18px;
+  padding: 12px 40px 40px 18px;
 }
 .twigs {
   position: relative;

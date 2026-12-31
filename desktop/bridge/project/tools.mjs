@@ -37,6 +37,10 @@ export function open(path, name, readMap) {
     const seen = agent?.seen_at ? `, last seen ${agent.seen_at}` : ''
     return `${agent ? nameOf(agent) : task.agent} works on it (${agent ? presenceOf(agent) : 'unknown'}${seen}).`
   }
+  const mayStart = (project, task) => {
+    const reasons = waitsFor(project, task)
+    if (reasons.length) throw Error('This task cannot start yet. ' + reasons.join(' '))
+  }
   const view = (data) => store.view(data)
   const about = async (project, task, nodes = []) =>
     context(project, { task, nodes }, await readMap([...(task?.nodes ?? []), ...nodes]))
@@ -71,11 +75,12 @@ export function open(path, name, readMap) {
       return page(found, after)
     },
 
-    project_save({ part, id, fields, entries }) {
-      if (entries ? part || fields : !part || !fields) throw Error('Pass either part and fields, or entries.')
+    project_save({ part, id, fields, before, entries }) {
+      if (entries ? part || fields : !part || !(fields || (id && before)))
+        throw Error('Pass either part and fields, or entries.')
       if (entries && (!entries.length || entries.length > MOST)) throw Error(`Pass 1 to ${MOST} entries.`)
       return me.change((data) => {
-        const saved = save(data, view, me.id, entries ?? [{ part, id, fields }])
+        const saved = save(data, view, me.id, entries ?? [{ part, id, fields, before }])
         if (!entries) return { saved: short(saved[0].entry) }
         const answer = saved.map(({ part, entry }) => (entry.id ? part + ' ' + entry.id : part))
         return { saved: answer, next: nextStep(view(data), me.id) }
@@ -108,8 +113,7 @@ export function open(path, name, readMap) {
           if (holder) throw Error(holder + ' Choose another task, or use take_over if it was abandoned.')
           if (task.status === 'done') throw Error('This task is done. Use take_over to reopen it.')
         }
-        const reasons = waitsFor(project, task)
-        if (reasons.length) throw Error('This task cannot start yet. ' + reasons.join(' '))
+        mayStart(project, task)
         const again = task.status === 'doing' && task.agent === me.id
         settleReason(
           data,
@@ -135,6 +139,9 @@ export function open(path, name, readMap) {
         const task = taskIn(project, id)
         const holder = heldByOther(project, task)
         if (holder) throw Error(holder + ' Use task_claim with take_over first.')
+        // Work cannot count before its turn, whether somebody claimed it or not.
+        const begins = ['todo', 'blocked'].includes(task.status) && ['doing', 'review', 'done'].includes(status)
+        if (begins) mayStart(project, task)
         const list = structuredClone(task.steps ?? [])
         for (const number of steps) {
           if (!list[number - 1]) throw Error(`Task ${id} has ${list.length} steps, but not number ${number}.`)
@@ -157,6 +164,7 @@ export function open(path, name, readMap) {
         const fields = { status, reason, steps: steps.length ? list : undefined }
         if (back) Object.assign(fields, { agent: null, claimed_at: null })
         // Work that starts without a claim still belongs to somebody.
+        if (begins) fields.agent = me.id
         if (status === 'doing' && task.status !== 'doing')
           Object.assign(fields, { agent: me.id, claimed_at: new Date().toISOString() })
         put(data, 'tasks', id, fields)
