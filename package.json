@@ -4,6 +4,11 @@
   "private": true,
   "description": "Offline, portable code map explorer",
   "author": "soulredcat",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/soulredcat/CodingFlowNode.git"
+  },
   "main": "desktop/main/index.cjs",
   "type": "module",
   "scripts": {

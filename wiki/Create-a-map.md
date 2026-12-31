@@ -1,0 +1,98 @@
+# Create a map
+
+A map is a JSON file that lists boxes (`nodes`) and lines (`edges`). Anything that can write JSON can make one, such as a script or a coding agent. The project you map does not need to install or know about CodingFlowNode.
+
+## A complete example
+
+```json
+{
+  "version": 1,
+  "project": "price-bot",
+  "producer": "my-indexer 1.0",
+  "commit": "a1b2c3d",
+  "generated_at": "2026-12-31T12:00:00Z",
+  "coverage": { "calls": "full", "uses": "partial" },
+  "nodes": [
+    { "id": "src", "type": "folder", "label": "src" },
+    { "id": "src/main.rs", "type": "file", "label": "main.rs", "parent": "src", "file": "src/main.rs", "group": "engine/core" },
+    { "id": "src/main.rs::main", "type": "function", "label": "main()", "parent": "src/main.rs", "file": "src/main.rs", "line": 12, "tags": ["entry"] },
+    { "id": "src/price.rs", "type": "file", "label": "price.rs", "parent": "src", "file": "src/price.rs", "group": "engine/price" },
+    { "id": "src/price.rs::fetch", "type": "function", "label": "fetch()", "parent": "src/price.rs", "file": "src/price.rs", "line": 8, "summary": "Read the latest price from the RPC node." },
+    { "id": "src/store.rs", "type": "file", "label": "store.rs", "parent": "src", "file": "src/store.rs", "group": "db" },
+    { "id": "src/store.rs::save", "type": "function", "label": "save()", "parent": "src/store.rs", "file": "src/store.rs", "line": 20, "signature": "fn save(price: f64) -> Result<()>" },
+    { "id": "ext:rpc", "type": "external", "label": "Public RPC" }
+  ],
+  "edges": [
+    { "from": "src/main.rs::main", "to": "src/price.rs::fetch", "type": "calls", "evidence": "exact" },
+    { "from": "src/main.rs::main", "to": "src/store.rs::save", "type": "calls", "evidence": "exact" },
+    { "from": "src/price.rs::fetch", "to": "ext:rpc", "type": "uses", "evidence": "inferred" }
+  ]
+}
+```
+
+## Turn it into a desktop map
+
+```bash
+cfn-pack price-bot.json price-bot.cfn
+cfn-pack check price-bot.cfn
+```
+
+`cfn-pack` never overwrites a file, so choose a new name or move the old map first. Find the program here:
+
+| You have | Location |
+|---|---|
+| The source folder, after `npm run build` | `target/release/cfn-pack` |
+| The installed app | `/opt/CodingFlowNode/resources/bin/cfn-pack` |
+
+The browser preview opens the JSON file directly.
+
+### From a SCIP index
+
+`cfn-pack index.scip project.cfn` converts an index made by a [SCIP](https://github.com/sourcegraph/scip) tool, up to 256 MiB. SCIP records references and does not prove that one function calls another, so these maps show every relationship type instead of only calls.
+
+## Fields
+
+### Top level
+
+| Field | Required | Content |
+|---|---|---|
+| `version` | Yes | Always `1` |
+| `project` | Yes | Name to display |
+| `nodes`, `edges` | Yes | Lists, which may be empty |
+| `coverage` | No | For each relationship type, `"full"` when nothing was left out, otherwise `"partial"` |
+| `producer`, `commit`, `generated_at` | No | Where the map came from |
+
+### Nodes
+
+| Field | Required | Content |
+|---|---|---|
+| `id` | Yes | Unique name. Use the path and symbol, never the line number, because lines move. |
+| `type` | Yes | `folder`, `file`, `class`, `function`, `doc` or `external`. Other values are accepted. |
+| `label` | Yes | Short text on the box |
+| `parent` | No | `id` of the folder, file or class around it, to any depth |
+| `group` | No | Named group such as `engine/cache`. See [Groups](Groups.md). |
+| `file`, `line`, `end_line` | No | Location in the source |
+| `summary`, `signature` | No | Text for the details panel |
+| `tags` | No | List of words to search for. `entry` marks a starting point. |
+| `status` | No | `"planned"` for code that does not exist yet. Leave it out otherwise. |
+
+Leave out optional fields that you do not know. Do not write `null`.
+
+### Edges
+
+| Field | Required | Content |
+|---|---|---|
+| `from`, `to` | Yes | `id` of the caller and of the symbol it calls |
+| `type` | Yes | `calls`, `imports`, `uses`, `reads`, `writes`, `references` or your own |
+| `evidence` | No | `"exact"` when confirmed, `"inferred"` when concluded |
+| `label` | No | Note for one call, such as `Line 34 · Load settings` |
+
+## Tips
+
+- **Never put secrets in a map.** Everything in the file can be read by anyone who has it.
+- Tag the main function with `entry`, so the map opens there.
+- Write one edge for each call site. The map merges them and shows the count.
+- Write short summaries. They help more than anything else when someone reads the map later.
+- Create the whole file again after the code changes. This also removes symbols that no longer exist.
+
+Next: [Connect an agent](Connect-an-agent.md)

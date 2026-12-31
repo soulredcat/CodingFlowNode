@@ -1,0 +1,101 @@
+# CodingFlowNode
+
+[![Check](https://github.com/soulredcat/CodingFlowNode/actions/workflows/check.yml/badge.svg)](https://github.com/soulredcat/CodingFlowNode/actions/workflows/check.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+See how the parts of a codebase connect. CodingFlowNode opens a map of your code and draws functions, files and services as boxes, with a line for every call between them.
+
+![A function in focus with its callers, its calls and the groups they belong to](wiki/images/focus.png)
+
+- **Follow a call.** Step through a call tree, trace the path between two functions, or list what may break when you change one.
+- **Group the parts.** Give code a group such as `engine` or `db`, with subgroups as deep as you need. Each group has its own color and folds into a single box.
+- **Work offline.** The app only reads the map file. It does not need the source code, a server or a network connection.
+- **Open large projects.** A `.cfn` map is one portable file. A synthetic map with one million symbols and ten million links has been opened locally.
+
+CodingFlowNode does not analyze source code itself. A script, an indexer or a coding agent writes the map, and [Create a map](wiki/Create-a-map.md) explains the format.
+
+## Requirements
+
+- Linux with Landlock ABI 4, which arrived in kernel 6.7. The desktop reader refuses to start without it.
+- Building from source needs Node 24, stable Rust and a C toolchain.
+
+The browser preview runs on any system, for small JSON maps.
+
+## Install
+
+Build the package, then install it.
+
+```bash
+git clone https://github.com/soulredcat/CodingFlowNode.git
+cd CodingFlowNode
+npm ci
+npm run package
+sudo apt install ./release/codingflownode_0.1.0_amd64.deb
+```
+
+To run it without installing:
+
+```bash
+npm ci
+npm run build
+npm start -- /path/to/project.cfn
+```
+
+## Quick start
+
+1. Save this as `shop.json`.
+
+   ```json
+   {
+     "version": 1,
+     "project": "shop",
+     "nodes": [
+       { "id": "main.rs", "type": "file", "label": "main.rs", "group": "engine" },
+       { "id": "main", "type": "function", "label": "main()", "parent": "main.rs", "tags": ["entry"] },
+       { "id": "store.rs", "type": "file", "label": "store.rs", "group": "db" },
+       { "id": "save", "type": "function", "label": "save()", "parent": "store.rs" }
+     ],
+     "edges": [{ "from": "main", "to": "save", "type": "calls", "evidence": "exact" }]
+   }
+   ```
+
+2. Convert it with the packer that the build creates.
+
+   ```bash
+   target/release/cfn-pack shop.json shop.cfn
+   ```
+
+3. Open `shop.cfn` in the app with **Ctrl+O**. You see `main()` in the `engine` group calling `save()` in the `db` group.
+
+## Guide
+
+Start with [the wiki](wiki/Home.md).
+
+| Page | What it covers |
+|---|---|
+| [Install and open](wiki/Install-and-open.md) | Desktop app, browser preview, opening a file |
+| [Read the map](wiki/Read-the-map.md) | Boxes, lines, colors and the panels around them |
+| [Groups](wiki/Groups.md) | Named groups, subgroups, colors and folding |
+| [Follow the code](wiki/Follow-the-code.md) | Search, call tree, trace path, potential impact, filters |
+| [Create a map](wiki/Create-a-map.md) | The JSON format, SCIP and `cfn-pack` |
+| [Connect an agent](wiki/Connect-an-agent.md) | Read-only access for a local AI agent |
+| [Troubleshooting](wiki/Troubleshooting.md) | Messages, limits and shortcuts |
+
+## Status
+
+Version 0.1.0 is an early release, tested on one Linux machine and in continuous integration. Windows and macOS builds do not exist yet.
+
+## Development
+
+```bash
+npm run check          # types, formatting, lints and source limits
+npm run build          # web interface and native reader
+npm test               # Rust and Node tests
+npm run test:ui        # browser tests, after: npx playwright install chromium
+npm run test:desktop   # desktop test, needs a graphical session
+```
+
+`native/` holds the Rust packer and reader, `desktop/` the Electron shell and agent bridge, and `web/` the React interface.
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,57 @@
+# Read the map
+
+![A function in focus](images/focus.png)
+
+## The screen
+
+| Area | Use it to |
+|---|---|
+| **Structure**, left | Browse folders, files and symbols. **Start here** jumps to the entry point of the program. |
+| **Map**, center | See the focus and everything connected to it. |
+| **Symbol details**, right | Read the summary, signature and location, and list callers and calls. |
+
+The two panel buttons next to **Map | Table** and **Filters** hide and show the side panels. The sun or moon at the top right switches between the dark and light theme.
+
+![The same map in the light theme](images/light.png)
+
+## Boxes
+
+The **focus** is the symbol you are looking at. Callers stand to its left and the symbols it calls stand to its right. Each column is one step further away. Choose 1, 2 or 3 steps above the map.
+
+Click a box to make it the focus. In [Trace path and Potential impact](Follow-the-code.md), a click only shows its details, so the result stays on screen.
+
+A **Related** box is connected to something on the map but is not on a route through the focus.
+
+## Lines
+
+An arrow points from the caller to the symbol it calls.
+
+| Mark | Meaning |
+|---|---|
+| `×3` | Three recorded links run between these two boxes. |
+| `≈` | Inferred. A tool or a person concluded this link and it may be wrong. |
+| `?` | The map does not say how certain the link is. |
+| No mark | Recorded. The map maker confirmed the link. |
+| Dashed line | A relationship other than a call, such as `imports` or `uses`. |
+| Arrow pointing left | The call returns to an earlier column. |
+| Small loop | The function calls itself. |
+
+A line never runs behind a box it does not belong to. Hover over a box to bring out its own lines.
+
+## Colors
+
+Choose what the colors of the boxes and lines mean with the palette menu above the map.
+
+| Color by | Meaning |
+|---|---|
+| **Role** | Blue calls the focus, violet is the focus, green is called by it, amber is outside the project and rose is part of a cycle. |
+| **File** | One color for each source file. |
+| **Group** | One color for each [main group](Groups.md). |
+
+Click an entry in the legend to highlight only those boxes. Click it again to show everything. Colors repeat when a map has more than nine files or main groups.
+
+## When something is missing
+
+**Coverage is partial or unknown** means the map may lack some links. A function without callers on such a map may still be used somewhere.
+
+Next: [Groups](Groups.md)

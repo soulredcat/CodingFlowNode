@@ -22,7 +22,7 @@ function check(dir) {
 for (const folder of ['native', 'web', 'desktop', 'tests']) check(folder)
 const staged = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean)
 const allowed =
-  /^(?:\.gitignore|\.github\/workflows\/check\.yml|Cargo\.(?:toml|lock)|rustfmt\.toml|(?:package(?:-lock)?|tsconfig)\.json|(?:vite|playwright)\.config\.ts|native\/Cargo\.toml|native\/(?:src|tests)\/[\w./-]+\.rs|web\/[\w./-]+\.(?:tsx?|css|html)|desktop\/[\w./-]+\.[cm]js|tests\/[\w./-]+\.(?:mjs|ts))$/
+  /^(?:\.gitignore|README\.md|LICENSE|wiki\/[\w-]+\.md|wiki\/images\/[\w-]+\.png|\.github\/workflows\/check\.yml|Cargo\.(?:toml|lock)|rustfmt\.toml|(?:package(?:-lock)?|tsconfig)\.json|(?:vite|playwright)\.config\.ts|native\/Cargo\.toml|native\/(?:src|tests)\/[\w./-]+\.rs|web\/[\w./-]+\.(?:tsx?|css|html)|desktop\/[\w./-]+\.[cm]js|tests\/[\w./-]+\.(?:mjs|ts))$/
 for (const path of staged) {
   assert.ok(allowed.test(path), 'Unapproved repository entry')
   assert.ok(statSync(path).isFile(), 'Regular files only')

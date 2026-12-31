@@ -1,0 +1,53 @@
+# Follow the code
+
+## Search
+
+Press **Ctrl+K** and type part of a name, path or tag. Move with the arrow keys and press **Enter**. Results show the file and line, so you can tell functions with the same name apart.
+
+Type `>` first to search for commands instead, for example `> table`.
+
+## Read one branch: Call tree
+
+Select a function and press **Call tree** in the details.
+
+![The call tree of a function](images/call-tree.png)
+
+The right side explains the current function and lists its calls. Click one to go a step deeper. The left side keeps the route you took, and clicking an earlier step lets you try another branch. There is no limit on the number of steps.
+
+A branch ends for one of three reasons, and the window tells you which one:
+
+- the call leaves the project, for example into a library
+- the map records no further calls
+- the function already appeared earlier on the route
+
+**Focus on map** closes the window and shows the current function on the map.
+
+## Find a route between two functions: Trace path
+
+1. Make the first function the focus.
+2. Press **Trace path** and choose the destination.
+
+![A route of three steps](images/trace.png)
+
+The map shows the shortest recorded route, numbered from **Start** to **End**. A route can have up to three steps. **Reverse** searches in the other direction.
+
+## See what a change may affect: Potential impact
+
+Select the function you plan to change and press **Potential impact**.
+
+![Callers grouped by distance](images/impact.png)
+
+The table lists direct callers first, then the callers of those callers. **Show on map** draws the same result. The list only contains what the map records, so check the code before you delete anything.
+
+## Filter relationships
+
+The map follows only `calls` at first, if it has any. Press **Filters** to add or replace types such as `imports` and `uses`. **Recorded evidence only** hides inferred links.
+
+## Other tools
+
+- **Table** shows the current result as rows, with a box to filter them. Use it when the map is too busy.
+- **Pin** keeps a symbol at the top of the structure panel until you close the map.
+- **Include planned** adds symbols that the map marks as not written yet. The button only appears when there are any.
+- **Alt+←** and **Alt+→** move through the views you opened.
+
+Next: [Create a map](Create-a-map.md)
