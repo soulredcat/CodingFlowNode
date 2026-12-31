@@ -42,7 +42,15 @@ Select the function you plan to change and press **Potential impact**.
 
 ![Callers grouped by distance](images/impact.png)
 
-The table lists direct callers first, then the callers of those callers. **Show on map** draws the same result. For a folder, file or class, the list covers everything inside it. The list only contains what the map records, so check the code before you delete anything.
+The table lists direct callers first, then the callers of those callers, until nothing else can reach the function. The line above the table says how many there are and how far away the last one is.
+
+- Click a caller to see every step between it and your function.
+- **Evidence** describes the whole way, not only the last step. If several ways are equally short, the most certain one counts.
+- **Any distance** can be limited to one, two or three steps.
+- **Show on map** draws the nearest 40 symbols.
+- A long list loads 500 callers at a time. Press **Load more** below it.
+
+For a folder, file or class, the list covers everything inside it. The list only contains what the map records, so check the code before you delete anything.
 
 ## Filter relationships
 

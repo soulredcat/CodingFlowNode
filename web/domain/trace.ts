@@ -1,5 +1,5 @@
-import { empty, isContainer, type Answer, type Relation } from './model'
-import { members, type Items } from './overview'
+import { empty, type Answer, type Relation } from './model'
+import { owned, type Items } from './overview'
 
 const STEPS = 200
 const LINKS = 50
@@ -16,10 +16,8 @@ type Side = {
 export function trace({ all, get, edges }: Items, id: string, target: string): Answer {
   if (!target) throw Error('Choose a destination.')
   const a = empty()
-  // Folders, files and classes act as one symbol that owns every link of their contents.
-  const own = (end: string) => new Set(isContainer(get(end)) ? [end, ...members({ all }, end).keys()] : [end])
-  const start = own(id)
-  const goal = new Set([...own(target)].filter((end) => !start.has(end)))
+  const start = owned({ all, get }, id)
+  const goal = new Set([...owned({ all, get }, target)].filter((end) => !start.has(end)))
 
   const side = (ends: Set<string>, here: 'from' | 'to', there: 'from' | 'to'): Side => {
     const links = new Map<string, Relation[]>()

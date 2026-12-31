@@ -41,9 +41,11 @@ Access continues when the file of the map changes, so an agent can write a new v
 | `symbol_detail` | One symbol |
 | `neighbors` | Direct callers or calls |
 | `trace_path` | The shortest route between two symbols |
-| `impact` | Possible callers, up to three steps away |
+| `impact` | Everything that may be affected by a change: callers at any distance, nearest first, with their total number |
 
 The agent receives IDs, names, types and links. It does not receive summaries, signatures, file locations or groups. IDs often contain a path, so a map can still reveal names from your project.
+
+Long answers come in pages. The agent passes `more` as `after` to read on.
 
 Two clients can connect at once. Each can send 60 requests per minute, and one sharing session returns at most 1 MiB.
 

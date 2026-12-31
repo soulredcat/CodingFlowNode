@@ -75,15 +75,13 @@ async function share(map, window, expire) {
             symbol_detail: 'detail',
             neighbors: 'neighbors',
             trace_path: 'trace',
-            impact: 'walk',
+            impact: 'impact',
           }[name]
           if (typeof op !== 'string') throw Error()
-          const { text = '', id = '', direction = 'in', depth = 2, target = '', after = '', exact = false } = args
+          const { text = '', id = '', direction = 'in', depth = 0, target = '', after = '', exact = false } = args
           const query = { op, text, id, direction, depth, target, after, exact, planned: false, kinds: ['calls'] }
-          if (name === 'impact') {
-            query.direction = 'in'
-            query.target = ''
-          }
+          // A reply holds less than a page of the app.
+          if (name === 'impact') query.room = 20000
           if (name === 'trace_path' && !target) throw Error()
           const result = await map.query(query, handle)
           if (revoked || socket.destroyed || map.closed) return

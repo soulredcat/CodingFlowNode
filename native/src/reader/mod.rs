@@ -1,7 +1,9 @@
 mod full;
+mod impact;
 mod links;
 mod overview;
 mod query;
+mod search;
 mod trace;
 mod tree;
 

@@ -12,7 +12,8 @@ import {
   Boxes,
 } from 'lucide-react'
 import { useState } from 'react'
-import { isContainer, locationOf, pathTo, plural, proof, type SymbolNode } from '../../domain/model'
+import { isContainer, locationOf, plural, proof, type SymbolNode } from '../../domain/model'
+import { wayFrom } from '../../domain/impact'
 import { usePage, type MapState } from '../../domain/useMap'
 import { Kind } from './Tree'
 import { CallTree } from './CallTree'
@@ -56,11 +57,7 @@ function Details({ m }: { m: MapState }) {
   const n = view.inspect ? (detail.data.nodes[0] ?? graph.nodes.find((n) => n.id === active)) : m.symbol
   if (!n) return null
   const path =
-    view.mode === 'trace'
-      ? graph.path
-      : view.mode === 'impact' && view.inspect
-        ? pathTo(graph, view.id, active, true)
-        : []
+    view.mode === 'trace' ? graph.path : view.mode === 'impact' && view.inspect ? wayFrom(m.ways, active) : []
   const pinned = m.pinned.some((p) => p.id === active)
   const holds = isContainer(n)
   return (

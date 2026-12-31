@@ -4,6 +4,7 @@ import { useFresh, useRepair } from './versions'
 import { closedAround, hasNamedGroups, tintGroups, type Grouping, type TintMemory } from './groups'
 import { routeColors, type ColorMode, type Route } from './routes'
 import { remainders, unpack } from './full'
+import { waysBack, type Upstream } from './impact'
 
 export function usePage(source: Source, query?: Query) {
   const key = JSON.stringify(query)
@@ -14,10 +15,14 @@ export function usePage(source: Source, query?: Query) {
     const ctrl = new AbortController()
     controller.current = ctrl
     const load = async (after: string) => unpack(await source({ ...JSON.parse(key!), after }, ctrl.signal))
-    const join = (a: Answer, b: Answer) => ({
+    const join = (a: Answer, b: Answer): Answer => ({
       ...b,
       nodes: a.nodes.concat(b.nodes),
       edges: a.edges.concat(b.edges),
+      areas: [...new Map([...a.areas, ...b.areas].map((n) => [n.id, n])).values()],
+      distances: { ...a.distances, ...b.distances },
+      partial: a.partial || b.partial,
+      reach: b.reach && { ...b.reach, counts: { ...a.reach?.counts, ...b.reach.counts } },
     })
     // A new version of the file replaces the answer once it is complete. Until then the last one stays.
     const last = !after && state.key === key && state.loaded ? state.data : undefined
@@ -53,6 +58,7 @@ export type View = {
   // The project view and the full map show many symbols and need none of their own.
   mode: 'focus' | 'impact' | 'trace' | 'project' | 'full'
   direction: 'in' | 'out' | 'both'
+  // Zero stands for any distance.
   depth: number
   kinds: string[]
   exact: boolean
@@ -139,10 +145,10 @@ export function useMap(session: Session, source: Source) {
           : undefined
         : mode === 'trace'
           ? { op: 'trace', id, kinds, planned, exact, target }
-          : { op: 'walk', id, kinds, planned, exact, depth, direction }
+          : { op: 'impact', id, kinds, planned, exact, depth }
   )
   const graph = result.data
-  const fresh = useFresh(result.key, result.loaded, graph)
+  const fresh = useFresh(source, result.key, result.loaded, graph)
   const lost = useRepair({ source, view, graph, symbol, pinned, setPinned, update, showProject })
   const [chosenGrouping, setGrouping] = useState<Grouping>('named')
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
@@ -160,6 +166,7 @@ export function useMap(session: Session, source: Source) {
     () => (view.mode === 'full' ? new Map<string, Route>() : routeColors(graph, view.id, colorBy, tints.symbols)),
     [graph, view.id, view.mode, colorBy, tints]
   )
+  const ways = useMemo((): Upstream => (graph.reach ? waysBack(graph) : new Map()), [graph])
   // Moving to another symbol opens the groups around it. Other folded groups stay folded.
   const revealed = useRef('')
   useEffect(() => {
@@ -172,7 +179,7 @@ export function useMap(session: Session, source: Source) {
     update({
       id: start,
       mode: 'impact',
-      depth: 2,
+      depth: 0,
       direction: 'in',
       kinds: ['calls'],
       inspect: '',
@@ -218,6 +225,7 @@ export function useMap(session: Session, source: Source) {
     graph,
     fresh,
     lost,
+    ways,
     routes,
     colorBy,
     setColorBy,

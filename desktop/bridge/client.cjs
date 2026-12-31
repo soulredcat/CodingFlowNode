@@ -16,7 +16,7 @@ const fields = {
   after: string,
   direction: { enum: ['in', 'out'] },
   exact: { type: 'boolean' },
-  depth: { type: 'integer', minimum: 1, maximum: 3 },
+  depth: { type: 'integer', minimum: 1 },
 }
 function tool(name, description, required = [], optional = []) {
   return {
@@ -50,9 +50,9 @@ const tools = [
   ),
   tool(
     'impact',
-    'Explore potential upstream callers. Results may be partial or inferred.',
+    'List what a change to a symbol may affect: its callers at any distance, or up to depth steps away, the nearest first. Reach counts all of them. Pass more as after. Results may be partial or inferred.',
     ['handle', 'id'],
-    ['depth', 'exact']
+    ['depth', 'exact', 'after']
   ),
 ]
 let socket, resolveReply, rejectReply

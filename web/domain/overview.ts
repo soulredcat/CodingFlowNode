@@ -20,6 +20,10 @@ export function members({ all }: Pick<Items, 'all'>, id: string) {
   return inside
 }
 
+// Folders, files and classes act as one symbol that owns every link of their contents.
+export const owned = ({ all, get }: Pick<Items, 'all' | 'get'>, id: string) =>
+  new Set(isContainer(get(id)) ? [id, ...members({ all }, id).keys()] : [id])
+
 // Show what a project, folder, file or class holds. Links of everything inside move up to its direct
 // children. Links that leave it move up to the widest symbol that does not hold it as well.
 export function overview({ all, get, edges }: Items, q: Query): Answer {
@@ -71,15 +75,4 @@ export function overview({ all, get, edges }: Items, q: Query): Answer {
   a.idle = quiet.length
   if (!a.edges.length) for (const [at] of quiet.slice(0, 40)) add(at)
   return a
-}
-
-// A folder, file or class acts as one symbol that owns every link of its contents.
-export function contract({ all, get, edges }: Items, id: string): Relation[] {
-  if (!isContainer(get(id))) return edges
-  const inside = members({ all }, id)
-  const holder = (end: string) => (inside.has(end) ? id : end)
-  return edges
-    .map((e) => ({ ...e, from: holder(e.from), to: holder(e.to), whole: e }))
-    .filter((e) => e.from !== e.to || (e.whole.from === e.from && e.whole.to === e.to))
-    .map(({ whole: _, ...e }) => e)
 }

@@ -160,6 +160,34 @@ test('desktop opens JSON and follows files that change', { timeout: 60000 }, asy
     )
     assert.notEqual(found.structuredContent.revision, first.revision)
 
+    // More callers than one reply can hold arrive in pages.
+    const callers = Array.from({ length: 900 }, (_, i) => 'src/some/longer/path/to/module.rs::caller' + i + '()')
+    const large = JSON.parse(project('price()', 'save()'))
+    large.nodes.push(...callers.map((id) => ({ id, label: id, type: 'function' })))
+    large.edges.push(
+      ...callers.map((from, i) => ({
+        from,
+        to: i % 3 ? callers[i - 1] : 'save()',
+        type: 'calls',
+        evidence: 'exact',
+      }))
+    )
+    replace(live, JSON.stringify(large))
+    await page.locator('footer').filter({ hasText: '903 symbols' }).waitFor()
+    const affected = []
+    let more = ''
+    do {
+      const args = { handle: first.handle, id: 'save()', ...(more && { after: more }) }
+      const { isError, structuredContent: part } = await client.ask('impact', args)
+      assert.ok(!isError)
+      assert.deepEqual([part.reach.total, part.reach.furthest, part.partial], [901, 3, false])
+      affected.push(...part.nodes.map((n) => n.id))
+      more = part.more
+    } while (more)
+    assert.deepEqual(affected.toSorted(), ['main()', 'save()', ...callers].toSorted())
+    replace(live, project('price()', 'save()'))
+    await page.locator('footer').filter({ hasText: '3 symbols' }).waitFor()
+
     // A broken version leaves the last one in use and says what is wrong.
     writeFileSync(live, project('price()').slice(0, -40))
     await page.getByRole('alert').filter({ hasText: 'not valid JSON' }).waitFor()

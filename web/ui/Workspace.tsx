@@ -191,7 +191,7 @@ function Answer({ m }: { m: MapState }) {
   const trace = view.mode === 'trace',
     impact = view.mode === 'impact',
     full = view.mode === 'full'
-  const cycle = useMemo(() => (full ? [] : findCycle(graph)), [graph, full])
+  const cycle = useMemo(() => (full ? [] : findCycle(graph, view.id)), [graph, full, view.id])
   const hidden = Object.values(graph.hidden ?? {}).reduce((sum, count) => sum + count, 0)
   if (!view.id && view.mode !== 'project' && !full)
     return (
@@ -257,9 +257,10 @@ function Answer({ m }: { m: MapState }) {
           )}
           {!graph.overview && !full && !trace && (
             <select aria-label="Distance" value={view.depth} onChange={(e) => changeDepth(Number(e.target.value))}>
+              {impact && <option value={0}>Any distance</option>}
               {[1, 2, 3].map((n) => (
                 <option value={n} key={n}>
-                  {plural(n, 'step')}
+                  {(impact && n > 1 ? 'Up to ' : '') + plural(n, 'step')}
                 </option>
               ))}
             </select>
@@ -269,8 +270,13 @@ function Answer({ m }: { m: MapState }) {
             <ChevronDown />
           </button>
           <small>
-            {plural(graph.nodes.length + (full ? graph.areas.length : 0), 'symbol')} ·{' '}
-            {plural(weigh(graph.edges), 'link')}
+            {graph.reach
+              ? (graph.partial ? 'At least ' : '') +
+                plural(graph.reach.total, 'caller') +
+                (graph.reach.furthest > 1 ? ', up to ' + plural(graph.reach.furthest, 'step') + ' away' : '')
+              : plural(graph.nodes.length + (full ? graph.areas.length : 0), 'symbol') +
+                ' · ' +
+                plural(weigh(graph.edges), 'link')}
             {hidden > 0 && ' · ' + hidden.toLocaleString() + ' more inside'}
             {!!graph.idle && graph.edges.length > 0 && ' · ' + graph.idle.toLocaleString() + ' without links'}
           </small>
@@ -292,7 +298,9 @@ function Answer({ m }: { m: MapState }) {
           <div className="notice">
             {full
               ? 'This project is too large to show every link. Open a part to see more.'
-              : 'Partial result. Narrow your filters or browse linked symbols in Details.'}
+              : impact
+                ? 'This result is incomplete. There may be more callers and links.'
+                : 'Partial result. Narrow your filters or browse linked symbols in Details.'}
           </div>
         )}
         {!!cycle.length && (
@@ -302,7 +310,7 @@ function Answer({ m }: { m: MapState }) {
           </details>
         )}
       </div>
-      {result.busy ? (
+      {result.busy && !result.loaded ? (
         <div className="empty">
           <button onClick={result.cancel}>Loading · Cancel</button>
         </div>
@@ -313,7 +321,7 @@ function Answer({ m }: { m: MapState }) {
             Project overview
           </button>
         </div>
-      ) : result.error && !m.lost?.busy ? (
+      ) : result.error && !result.loaded && !m.lost?.busy ? (
         <div className="empty">
           {result.error}
           <button onClick={result.more}>Retry</button>

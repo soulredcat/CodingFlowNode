@@ -9,7 +9,8 @@ import {
   type Session,
 } from './model'
 import { full } from './full'
-import { contract, overview } from './overview'
+import { impact } from './impact'
+import { overview } from './overview'
 import { trace } from './trace'
 
 function text(v: unknown): v is string {
@@ -181,14 +182,17 @@ export async function preview(file: File): Promise<{ session: Session; query: So
       Object.assign(a, trace(scope, id, q.target!))
       return enclose()
     }
-    const reachable = contract(scope, id)
+    if (q.op === 'impact') {
+      Object.assign(a, impact(scope, q))
+      return enclose()
+    }
     const queue = [id]
     const seen = new Set<string>()
     a.distances[id] = 0
     a.nodes.push(get(id))
     outer: for (const here of queue) {
       if (a.distances[here] >= (q.depth || 1)) continue
-      for (const e of reachable) {
+      for (const e of valid) {
         const next =
           e.from === here && q.direction !== 'in' ? e.to : e.to === here && q.direction !== 'out' ? e.from : null
         if (!next || seen.has(e.id)) continue

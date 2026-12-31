@@ -5,21 +5,25 @@ import type { View } from './useMap'
 const none: ReadonlySet<string> = new Set()
 
 // The symbols that a new version of the file added to the same view. They stand out for a moment.
-export function useFresh(key: string | undefined, loaded: boolean, graph: Answer) {
+export function useFresh(source: Source, key: string | undefined, loaded: boolean, graph: Answer) {
   const [fresh, setFresh] = useState(none)
-  const last = useRef<{ key?: string; graph: Answer }>({ graph })
+  const last = useRef<{ source?: Source; key?: string; graph: Answer }>({ graph })
   useEffect(() => {
-    if (!loaded) return
     const before = last.current
-    last.current = { key, graph }
+    if (!loaded || (before.key === key && before.graph === graph)) return
+    last.current = { source, key, graph }
     if (before.key !== key) return setFresh(none)
-    if (before.graph === graph) return
+    // Another page of the same version is nothing new.
+    if (before.source === source) return
     const known = new Set([...before.graph.nodes, ...before.graph.areas].map((n) => n.id))
     const added = [...graph.nodes, ...graph.areas].filter((n) => !known.has(n.id)).map((n) => n.id)
     setFresh(added.length ? new Set(added) : none)
+  }, [source, key, loaded, graph])
+  useEffect(() => {
+    if (!fresh.size) return
     const timer = setTimeout(() => setFresh(none), 8000)
     return () => clearTimeout(timer)
-  }, [key, loaded, graph])
+  }, [fresh])
   return fresh
 }
 

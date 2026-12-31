@@ -1,5 +1,6 @@
 use super::full::full;
-use super::overview::{members, overview};
+use super::impact::{Reach, impact};
+use super::overview::overview;
 use super::trace::trace;
 use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, Row, params};
@@ -17,9 +18,12 @@ pub struct Query {
     pub exact: bool,
     pub direction: String,
     pub kinds: Vec<String>,
-    depth: u8,
+    // Steps to follow. An impact without a number follows all of them.
+    pub depth: usize,
     pub target: String,
-    after: String,
+    pub after: String,
+    // Bytes for one page of an impact, for readers with less space.
+    pub room: usize,
 }
 
 #[derive(Serialize, Default)]
@@ -43,6 +47,8 @@ pub struct Answer {
     pub holders: Option<usize>,
     #[serde(skip_serializing_if = "HashMap::is_empty")]
     pub hidden: HashMap<String, usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reach: Option<Reach>,
 }
 
 fn node(row: &Row) -> rusqlite::Result<Value> {
@@ -210,68 +216,47 @@ pub fn enclosing(db: &Connection, nodes: &[Value], planned: bool) -> Result<Vec<
     Ok(areas)
 }
 
+// The symbols around one symbol, up to three steps away.
 fn walk(db: &Connection, q: &Query) -> Result<Answer> {
     let mut a = Answer::default();
     a.nodes.push(get(db, &q.id, q.planned)?);
-    // A container acts as one symbol that owns every link of its contents.
-    let mut content = vec![];
-    if container(&a.nodes[0]) {
-        let (found, more) = members(db, &q.id, q.planned)?;
-        a.partial = more;
-        content.extend(found.into_iter().map(|(id, _)| id));
-    }
-    let inside: HashSet<&str> = content.iter().map(String::as_str).collect();
-    let holder = |id: &str| if inside.contains(id) { q.id.clone() } else { id.to_owned() };
     let mut queue = VecDeque::from([q.id.clone()]);
     a.distances.insert(q.id.clone(), 0);
     let mut seen = HashSet::new();
     let mut bytes = 0;
     'walk: while let Some(id) = queue.pop_front() {
         let depth = a.distances[&id];
-        if depth >= usize::from(q.depth.clamp(1, 3)) {
+        if depth >= q.depth.clamp(1, 3) {
             continue;
         }
-        let sources = if id == q.id { content.as_slice() } else { &[] };
-        for source in std::iter::once(&id).chain(sources) {
-            for inbound in [false, true] {
-                if (inbound && q.direction == "out") || (!inbound && q.direction == "in") {
-                    continue;
-                }
-                let mut cursor = String::new();
-                loop {
-                    let page = adjacent(db, q, source, inbound, &cursor)?;
-                    for (mut n, mut e) in page.nodes.into_iter().zip(page.edges) {
-                        if !seen.insert(e["id"].clone().to_string()) {
-                            continue;
-                        }
-                        let other = n["id"].as_str().unwrap().to_owned();
-                        let next = holder(&other);
-                        if next == id && (other != id || *source != id) {
-                            continue;
-                        }
-                        if next != other {
-                            n = linked(get(db, &next, q.planned)?);
-                        }
-                        for end in ["from", "to"] {
-                            e[end] = json!(holder(e[end].as_str().unwrap()));
-                        }
-                        bytes += n.to_string().len() + e.to_string().len();
-                        if bytes > 330000 || a.nodes.len() >= 120 || a.edges.len() >= 240 {
-                            a.partial = true;
-                            break 'walk;
-                        }
-                        if !a.distances.contains_key(&next) {
-                            a.distances.insert(next.clone(), depth + 1);
-                            queue.push_back(next);
-                            a.nodes.push(n);
-                        }
-                        a.edges.push(e);
+        for inbound in [false, true] {
+            if (inbound && q.direction == "out") || (!inbound && q.direction == "in") {
+                continue;
+            }
+            let mut cursor = String::new();
+            loop {
+                let page = adjacent(db, q, &id, inbound, &cursor)?;
+                for (n, e) in page.nodes.into_iter().zip(page.edges) {
+                    if !seen.insert(e["id"].to_string()) {
+                        continue;
                     }
-                    if page.more.is_empty() {
-                        break;
+                    bytes += n.to_string().len() + e.to_string().len();
+                    if bytes > 330000 || a.nodes.len() >= 120 || a.edges.len() >= 240 {
+                        a.partial = true;
+                        break 'walk;
                     }
-                    cursor = page.more;
+                    let next = n["id"].as_str().unwrap().to_owned();
+                    if !a.distances.contains_key(&next) {
+                        a.distances.insert(next.clone(), depth + 1);
+                        queue.push_back(next);
+                        a.nodes.push(n);
+                    }
+                    a.edges.push(e);
                 }
+                if page.more.is_empty() {
+                    break;
+                }
+                cursor = page.more;
             }
         }
     }
@@ -305,7 +290,7 @@ pub fn run(db: &Connection, q: Query) -> Result<Answer> {
         "focus" if q.id.is_empty() || container(&get(db, &q.id, q.planned)?) => overview(db, &q),
         "focus" => walk(db, &q),
         "full" => full(db, &q),
-        "walk" => walk(db, &q),
+        "impact" => impact(db, &q),
         "trace" => trace(db, &q),
         _ => bail!("Unknown operation"),
     }

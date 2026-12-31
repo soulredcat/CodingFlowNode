@@ -37,13 +37,14 @@ export type Meta = {
   producer?: string
 }
 export type Query = {
-  op: 'search' | 'children' | 'entry' | 'detail' | 'neighbors' | 'focus' | 'full' | 'walk' | 'trace' | 'parents'
+  op: 'search' | 'children' | 'entry' | 'detail' | 'neighbors' | 'focus' | 'full' | 'impact' | 'trace' | 'parents'
   id?: string
   planned?: boolean
   exact?: boolean
   text?: string
   after?: string
   direction?: 'in' | 'out' | 'both'
+  // Steps to follow. An impact without a number follows all of them.
   depth?: number
   target?: string
   kinds?: string[]
@@ -65,6 +66,8 @@ export type Answer = {
   holders?: number
   // Symbols that did not fit, counted on the one around them.
   hidden?: Record<string, number>
+  // All callers of an impact, the distance of the last one, and how many share each distance of this page.
+  reach?: { total: number; furthest: number; counts: Record<string, number> }
 }
 export type Session = {
   id: string
@@ -128,34 +131,57 @@ export const nativeSource =
       signal?.removeEventListener('abort', cancel)
     }
   }
-export function pathTo(data: Answer, start: string, end: string, reverse = false) {
-  if (!end) return []
-  const queue = [start],
-    prev = new Map<string, string>()
-  const seen = new Set(queue)
-  for (const node of queue) {
-    if (node === end) break
-    for (const e of data.edges) {
-      const [a, b] = reverse ? [e.to, e.from] : [e.from, e.to]
-      if (a !== node || seen.has(b)) continue
-      seen.add(b)
-      prev.set(b, a)
-      queue.push(b)
-    }
+function follow(edges: Relation[]) {
+  const next = new Map<string, string[]>()
+  for (const { from, to } of edges) {
+    const list = next.get(from)
+    if (list) list.push(to)
+    else next.set(from, [to])
   }
-  if (!seen.has(end)) return []
-  const chain = [end]
-  while (prev.has(chain.at(-1)!)) chain.push(prev.get(chain.at(-1)!)!)
-  return reverse ? chain : chain.reverse()
+  return next
 }
-export function findCycle(data: Answer) {
-  for (const e of data.edges) {
-    const path = pathTo(data, e.to, e.from)
-    if (path.length) return [e.from, ...path]
+// A short cycle in the shown links, or nothing. It starts with the given symbol where possible. Reads every link
+// only once or twice, also in a large result.
+export function findCycle({ edges }: Answer, first: string) {
+  const next = follow(edges)
+  const state = new Map<string, 'open' | 'done'>()
+  const close = (from: string, to: string) => {
+    const before = new Map<string, string>()
+    const queue = [to]
+    for (const at of queue) {
+      if (at === from) break
+      for (const id of next.get(at) ?? [])
+        if (id !== to && !before.has(id)) {
+          before.set(id, at)
+          queue.push(id)
+        }
+    }
+    const cycle = [from]
+    for (let at = from; at !== to; at = before.get(at)!) cycle.push(before.get(at)!)
+    cycle.reverse()
+    const start = Math.max(0, cycle.indexOf(first))
+    return [...cycle.slice(start), ...cycle.slice(0, start + 1)]
+  }
+  for (const start of next.keys()) {
+    if (state.has(start)) continue
+    const route = [{ id: start, ahead: next.get(start)!.values() }]
+    state.set(start, 'open')
+    while (route.length) {
+      const { id, ahead } = route.at(-1)!
+      const { value: to } = ahead.next()
+      if (to === undefined) {
+        state.set(id, 'done')
+        route.pop()
+      } else if (state.get(to) === 'open') return close(id, to)
+      else if (!state.has(to)) {
+        state.set(to, 'open')
+        route.push({ id: to, ahead: (next.get(to) ?? []).values() })
+      }
+    }
   }
   return []
 }
-export function proof(edges: Relation[]) {
+export function proof(edges: Relation[]): 'Recorded' | 'Unspecified' | 'Inferred' {
   if (edges.some((e) => e.evidence === 'inferred')) return 'Inferred'
   if (!edges.length || edges.some((e) => e.evidence !== 'exact')) return 'Unspecified'
   return 'Recorded'

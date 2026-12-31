@@ -1,8 +1,8 @@
 import { Repeat2 } from 'lucide-react'
 import { useState } from 'react'
-import { locationOf, plural, proof, pathTo, weigh } from '../../domain/model'
+import { locationOf, plural, proof, weigh } from '../../domain/model'
 import type { MapState } from '../../domain/useMap'
-import { Kind } from '../panels/Tree'
+import { Callers } from './Callers'
 
 // A full map can load thousands of links. The filter searches all of them.
 const rows = 500
@@ -28,52 +28,7 @@ export function Table({ m }: { m: MapState }) {
         onChange={(e) => setFilter(e.target.value)}
       />
       {view.mode === 'impact' ? (
-        <table>
-          <thead>
-            <tr>
-              <th>Caller</th>
-              <th>Location</th>
-              <th>Evidence</th>
-            </tr>
-          </thead>
-          {[1, 2, 3].map((depth) => {
-            const group = graph.nodes.filter(
-              (n) => graph.distances[n.id] === depth && filtered(n.label + ' ' + n.file)
-            )
-            if (!group.length) return null
-            return (
-              <tbody key={depth}>
-                <tr>
-                  <th colSpan={3}>{depth === 1 ? 'Direct · 1 step' : 'Upstream · ' + depth + ' steps'}</th>
-                </tr>
-                {group.map((n) => {
-                  const chain = pathTo(graph, view.id, n.id, true)
-                  const certainty = proof(
-                    graph.edges.filter((e) => chain.some((s, i) => e.from === s && e.to === chain[i + 1]))
-                  )
-                  return (
-                    <tr
-                      key={n.id}
-                      className={n.id === view.inspect ? 'highlight' : ''}
-                      onClick={() => inspect(n.id)}
-                    >
-                      <td>
-                        <button data-tone={m.routes.get(n.id)?.tone}>
-                          <Kind node={n} />
-                          {n.label}
-                        </button>
-                      </td>
-                      <td>{locationOf(n)}</td>
-                      <td>
-                        <Badge value={certainty} />
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            )
-          })}
-        </table>
+        <Callers m={m} filtered={filtered} inspect={inspect} />
       ) : (
         <table>
           <thead>
@@ -121,17 +76,16 @@ export function Table({ m }: { m: MapState }) {
           </tbody>
         </table>
       )}
-      <p>
-        {view.mode === 'impact'
-          ? plural(Math.max(0, graph.nodes.length - 1), 'potential caller') + ' loaded'
-          : plural(weigh(graph.edges), 'relationship') +
-            ' loaded' +
-            (matches.length > rows ? ` · Showing the first ${rows} rows. Use the filter to find others.` : '')}
-      </p>
+      {view.mode !== 'impact' && (
+        <p>
+          {plural(weigh(graph.edges), 'relationship') + ' loaded'}
+          {matches.length > rows && ` · Showing the first ${rows} rows. Use the filter to find others.`}
+        </p>
+      )}
     </div>
   )
 }
-function Badge({ value }: { value: string }) {
+export function Badge({ value }: { value: string }) {
   return (
     <small className={'badge ' + (value === 'Inferred' ? 'warn' : '')}>
       {value === 'Inferred' ? '≈ ' : ''}

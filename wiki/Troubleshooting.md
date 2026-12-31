@@ -17,6 +17,7 @@
 | Reader requires Linux Landlock ABI 4 | Use kernel 6.7 or newer with Landlock enabled. |
 | No recorded route in this direction | Press **Reverse** or allow more types under **Filters**. |
 | Partial result | The answer was too large. Use fewer steps or filters, or read the lists in the details panel. |
+| This result is incomplete | The search for callers took too long. Choose a smaller distance or fewer relationship types. |
 
 ## Questions
 

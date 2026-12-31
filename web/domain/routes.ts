@@ -39,8 +39,11 @@ export function columns(ids: string[], edges: Ends[], root: string) {
     const behind = incoming.get(id) ?? Infinity
     if (ahead < Infinity || behind < Infinity) ranks.set(id, ahead <= behind ? ahead : -behind)
   }
+  // Only links with an end off the route can add something.
+  const aside = edges.filter(({ from, to }) => !ranks.has(from) || !ranks.has(to))
+  if (!aside.length) return ranks
   for (const [id, rank] of ranks) {
-    for (const { from, to } of edges) {
+    for (const { from, to } of aside) {
       if (from === id && !ranks.has(to)) ranks.set(to, rank + 1)
       if (to === id && !ranks.has(from)) ranks.set(from, rank - 1)
     }

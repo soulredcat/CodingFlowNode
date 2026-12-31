@@ -97,7 +97,7 @@ fn typed_paths_preserve_direction_evidence_and_multiplicity() {
     let map = build(temp.path(), fixture());
     let path = read(&map, json!({"op":"trace","id":"a","target":"c"}));
     assert_eq!(path["path"], json!(["a", "b", "c"]));
-    let upstream = read(&map, json!({"op":"walk","id":"c","depth":3,"direction":"in","exact":true}));
+    let upstream = read(&map, json!({"op":"impact","id":"c","exact":true}));
     assert_eq!(upstream["distances"]["a"], 2);
     assert_eq!(upstream["edges"].as_array().unwrap().len(), 3);
     let reverse = read(&map, json!({"op":"trace","id":"c","target":"a"}));
@@ -158,7 +158,7 @@ fn containers_show_and_follow_the_links_of_their_contents() {
     // A function with an inner function keeps its own links.
     assert_eq!(show("a2", "both")["overview"], false);
 
-    let impact = read(&map, json!({"op":"walk","id":"b.rs","direction":"in","depth":2}));
+    let impact = read(&map, json!({"op":"impact","id":"b.rs"}));
     assert_eq!(impact["distances"], json!({"b.rs":0,"a1":1,"inner":1,"check":2}));
     // Links that stay inside a container do not turn it into its own caller.
     assert!(impact["edges"].as_array().unwrap().iter().all(|e| e["from"] != e["to"]));
@@ -237,7 +237,7 @@ fn walks_include_named_groups_and_every_enclosing_level() {
     nodes[4]["group"] = json!("engine/cache/rows");
     nodes[1]["group"] = json!("db");
     let map = build(dir.path(), data.clone());
-    let result = read(&map, json!({"op":"walk","id":"a","depth":1,"direction":"out"}));
+    let result = read(&map, json!({"op":"focus","id":"a","depth":1,"direction":"out"}));
     let areas = result["areas"].as_array().unwrap();
     assert_eq!(areas.len(), 301);
     assert_eq!(result["nodes"][1]["group"], "db");
