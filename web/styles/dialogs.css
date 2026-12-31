@@ -175,6 +175,51 @@ input[type='checkbox']:focus-visible {
     appearance: auto;
   }
 }
+.dialog:has(.licenses) {
+  width: min(91vw, 690px);
+}
+.licenses {
+  max-height: 52vh;
+  overflow: auto;
+  border-block: 1px solid var(--outline);
+}
+.licenses summary {
+  display: flex;
+  gap: 14px;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 9px 6px;
+  cursor: pointer;
+}
+.licenses summary::before {
+  content: '›';
+  color: var(--accent);
+}
+.licenses [open] > summary::before {
+  rotate: 90deg;
+}
+.licenses summary span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.licenses details:not([open]) summary span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.licenses summary small {
+  flex: none;
+}
+.licenses pre {
+  margin: 0 6px 12px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--sub);
+  font: 12px/1.55 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .matches mark {
   color: inherit;
   background: color-mix(in srgb, var(--accent) 32%, transparent);

@@ -16,6 +16,7 @@ import {
 import { nativeSource, type SessionEvent, type Source } from '../../domain/model'
 import { preview } from '../../domain/preview'
 import Workspace from '../Workspace'
+import { Licenses } from './Licenses'
 
 const desktop = window.desktop
 export function Logo() {
@@ -35,13 +36,13 @@ export function Logo() {
 }
 
 function Landing({ open, theme }: { open: () => void; theme: ReactNode }) {
-  const [help, setHelp] = useState(false)
+  const [help, setHelp] = useState<'files' | 'licenses' | ''>('')
   return (
     <>
       <header>
         <Logo />
         <div className="spacer" />
-        <button className="quiet" onClick={() => setHelp(true)}>
+        <button className="quiet" onClick={() => setHelp('files')}>
           <Info />
           Supported files
         </button>
@@ -118,54 +119,57 @@ function Landing({ open, theme }: { open: () => void; theme: ReactNode }) {
           {desktop ? 'Desktop' : 'Browser preview'}
         </span>
         <div className="spacer" />
-        <button onClick={() => setHelp(true)}>
+        <button onClick={() => setHelp('licenses')}>Licenses</button>
+        <button onClick={() => setHelp('files')}>
           How to create a map
           <ArrowUpRight />
         </button>
       </footer>
       {help && (
-        <div className="shade" onClick={() => setHelp(false)}>
+        <div className="shade" onClick={() => setHelp('')}>
           <section
             role="dialog"
-            aria-label="Supported files"
+            aria-label={help === 'files' ? 'Supported files' : 'Licenses'}
             className="dialog"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="row">
-              <h2>Supported files</h2>
-              <button autoFocus onClick={() => setHelp(false)} title="Close">
+              <h2>{help === 'files' ? 'Supported files' : 'Licenses'}</h2>
+              <button autoFocus onClick={() => setHelp('')} title="Close">
                 <X />
               </button>
             </div>
-            <h3>
-              <FileBox />
-              Desktop · .cfn
-            </h3>
-            <p>
-              Convert a version 1 JSON map or a SCIP index outside the source repository. Copy just the resulting
-              map to the destination computer.
-            </p>
-            <code>cfn-pack input.json project.cfn</code>
-            <h3>
-              <FileJson />
-              Browser · .json
-            </h3>
-            <p>
-              Preview a small UTF-8 JSON map with a version, project name, nodes and edges. Limit 10 MiB, 10,000
-              nodes and 50,000 edges.
-            </p>
-            <button
-              className="primary"
-              onClick={() => {
-                setHelp(false)
-                open()
-              }}
-            >
-              Choose a file
-            </button>
+            {help === 'files' ? <Files choose={() => (setHelp(''), open())} /> : <Licenses />}
           </section>
         </div>
       )}
+    </>
+  )
+}
+
+function Files({ choose }: { choose: () => void }) {
+  return (
+    <>
+      <h3>
+        <FileBox />
+        Desktop · .cfn
+      </h3>
+      <p>
+        Convert a version 1 JSON map or a SCIP index outside the source repository. Copy just the resulting map to
+        the destination computer.
+      </p>
+      <code>cfn-pack input.json project.cfn</code>
+      <h3>
+        <FileJson />
+        Browser · .json
+      </h3>
+      <p>
+        Preview a small UTF-8 JSON map with a version, project name, nodes and edges. Limit 10 MiB, 10,000 nodes
+        and 50,000 edges.
+      </p>
+      <button className="primary" onClick={choose}>
+        Choose a file
+      </button>
     </>
   )
 }

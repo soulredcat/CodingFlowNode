@@ -270,3 +270,35 @@ test('role text stays legible on highlighted cards across the palette', async ({
       expect(ratio, theme + ' ' + tone).toBeGreaterThanOrEqual(4.5)
   }
 })
+
+test('licenses of the included projects can be read from both screens', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Licenses' }).click()
+  const dialog = page.getByRole('dialog')
+  // Interface, fonts and the native reader all contribute their own text.
+  for (const [name, text] of [
+    ['@xyflow/react', 'webkid GmbH'],
+    ['jetbrains-mono', 'SIL OPEN FONT LICENSE'],
+    ['rusqlite', 'The rusqlite developers'],
+    ['scip', 'Apache License'],
+  ]) {
+    const entry = dialog.locator('details').filter({ hasText: name }).first()
+    await entry.locator('summary').click()
+    await expect(entry.locator('pre')).toContainText(text)
+  }
+  expect(await dialog.locator('details').count()).toBeGreaterThan(20)
+  await page.getByTitle('Close').click()
+  await expect(dialog).toHaveCount(0)
+
+  const map = { version: 1, project: 'small', nodes: [{ id: 'a', label: 'a()', type: 'function' }], edges: [] }
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'small.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(map)),
+  })
+  await page.locator('.filename').click()
+  await page.getByRole('button', { name: 'Licenses' }).click()
+  await expect(dialog.locator('details').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+})

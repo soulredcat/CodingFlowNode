@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Search, ArrowRight, FolderOpen, RefreshCw, FileX2, X, Check } from 'lucide-react'
+import { Search, ArrowRight, FolderOpen, RefreshCw, FileX2, X, Check, Scale } from 'lucide-react'
 import { usePage, type MapState } from '../../domain/useMap'
 import { locationOf, plural } from '../../domain/model'
+import { Licenses } from '../shell/Licenses'
 import { Kind } from './Tree'
 
 // The part of a name that matches the search.
@@ -234,6 +235,20 @@ export function Dialogs({ m, open, close }: { m: MapState; open: () => void; clo
               <FileX2 />
               Close map
             </button>
+            <button onClick={() => m.setOverlay('licenses')}>
+              <Scale />
+              Licenses
+            </button>
+          </>
+        ) : m.overlay === 'licenses' ? (
+          <>
+            <div className="row">
+              <h2>Licenses</h2>
+              <button autoFocus onClick={hide} title="Close">
+                <X />
+              </button>
+            </div>
+            <Licenses />
           </>
         ) : m.overlay === 'filters' ? (
           <Filters m={m} />

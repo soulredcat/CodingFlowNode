@@ -100,4 +100,4 @@ npm run test:desktop   # desktop test, needs a graphical session
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Every build collects the licenses of the projects it includes. Read them under **Licenses** on the start page, or in `licenses.txt` inside the installed app.

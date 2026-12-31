@@ -76,7 +76,7 @@ export function useMap(session: Session, original: Source) {
   const [pinned, setPinned] = useState<SymbolNode[]>([])
   // Whether the keyboard was used to open the next map, so it can continue there.
   const keyed = useRef(false)
-  const [overlay, setOverlay] = useState<'search' | 'trace' | 'filters' | 'file' | ''>('')
+  const [overlay, setOverlay] = useState<'search' | 'trace' | 'filters' | 'file' | 'licenses' | ''>('')
   const [inspector, showInspector] = useState(window.innerWidth >= 880)
   const [tree, showTree] = useState(window.innerWidth >= 1024)
   const update = (patch: Partial<View>, replace = false) => {
