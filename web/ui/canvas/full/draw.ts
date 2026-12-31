@@ -19,6 +19,7 @@ const mono = "'JetBrains Mono Variable', monospace"
 // The smallest text worth drawing, in pixels on screen.
 const legible = 6.5
 const nameSize = 13
+export const readable = (zoom: number) => nameSize * zoom >= legible
 
 const clip = (text: string, room: number, letter: number) => {
   const count = Math.floor(room / letter)
@@ -47,7 +48,7 @@ function arrow(ctx: CanvasRenderingContext2D, { curve: { cx, cy, x2, y2 } }: Wir
 export function pickWires({ plan, wires }: Picture, zoom: number, size: { width: number; height: number }) {
   const whole = Math.min(size.width / plan.width, size.height / plan.height)
   const room = 240 * Math.max(1, zoom / whole) ** 2
-  if (!wires.levels.length || (nameSize * zoom >= legible && wires.symbols.length <= room)) return wires.symbols
+  if (!wires.levels.length || (readable(zoom) && wires.symbols.length <= room)) return wires.symbols
   return wires.levels.findLast((level) => level.length <= room) ?? wires.levels[0].slice(0, room)
 }
 
@@ -64,7 +65,7 @@ export function drawMap(
   const [text, muted, panel, bg] = ['--text', '--sub', '--panel', '--bg'].map((name) => ink(`var(${name})`))
   const screen = { x: -x / zoom, y: -y / zoom, width: size.width / zoom, height: size.height / zoom }
   const visible = (box: Box) => overlap(box, screen)
-  const close = nameSize * zoom >= legible
+  const close = readable(zoom)
   const box = ({ x, y, width, height }: Box, radius: number) => {
     ctx.beginPath()
     ctx.roundRect(x, y, width, height, Math.min(radius, width / 2, height / 2))

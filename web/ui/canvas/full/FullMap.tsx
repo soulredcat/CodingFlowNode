@@ -1,19 +1,24 @@
 import { ReactFlow, ReactFlowProvider, useReactFlow, useViewport } from '@xyflow/react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Group } from 'lucide-react'
 import { plural } from '../../../domain/model'
 import type { Grouping } from '../../../domain/groups'
 import type { MapState } from '../../../domain/useMap'
 import { useFlow } from '../flow/Flow'
 import { enter, fitPixels, palette, useLoop } from '../flow/loop'
+import { neighbor, reveal, stepOf, zoomOf } from '../keys'
 import { Zoom } from '../Zoom'
 import { colorOf, drawBeads, drawMap, pickWires, type Focus, type Picture } from './draw'
 import { hit, isZone, members, wire } from './links'
 import { plan, type Tile, type Zone } from './pack'
+import { entrance, nearest, reachable } from './reach'
 
 // The controls at the bottom left stay clear of the map.
 const fit = { padding: { x: '3%', top: '2%', bottom: '82px' }, maxZoom: 1.2 } as const
 const types = { space: () => null }
+// The item under the mouse with its position, or the one chosen with the keyboard.
+type Pointer = { item: Tile | Zone; x: number; y: number; keys?: boolean }
+const idOf = (item: Tile | Zone) => (isZone(item) ? item.id : item.node.id)
 const sizeOf = ({ clientWidth: width, clientHeight: height }: HTMLElement) => ({ width, height })
 
 // Everything the pointer or the selection brings out: its own links and the symbols at their other ends.
@@ -43,16 +48,18 @@ function Stage({
 }) {
   const { view } = m
   const { plan: area, wires, tints } = picture
-  const { fitView, fitBounds, setCenter, screenToFlowPosition, getZoom } = useReactFlow()
+  const { fitView, fitBounds, setCenter, setViewport, screenToFlowPosition, getZoom } = useReactFlow()
   const viewport = useViewport()
   const flow = useFlow()
   const still = !flow.allowed
-  const [pointer, setPointer] = useState<{ item: Tile | Zone; x: number; y: number } | null>(null)
+  const [pointer, setPointer] = useState<Pointer | null>(null)
   const [redraw, setRedraw] = useState(0)
   const canvas = useRef<HTMLCanvasElement>(null)
   const ink = useRef<((color: string) => string) | null>(null)
   const pressed = useRef(view.inspect)
-  const pointed = pointer && !isZone(pointer.item) && !pointer.item.more ? pointer.item.node.id : ''
+  // The mouse passes over zones all the time, so it only brings out symbols.
+  const quiet = !pointer || (isZone(pointer.item) ? !pointer.keys : pointer.item.more)
+  const pointed = quiet ? '' : idOf(pointer!.item)
   const focus = useFocus(m, picture, pointed || chosen || view.inspect)
 
   useLayoutEffect(() => {
@@ -132,14 +139,60 @@ function Stage({
   }
   const known = (id: string) => m.graph.areas.some((n) => n.id === id)
   const press = (item?: Tile | Zone) => {
-    const id = !item ? '' : isZone(item) ? item.id : item.node.id
-    if (item && !isZone(item) && item.more) return item.node.parent ? m.showFull(item.node.parent) : undefined
+    const id = item ? idOf(item) : ''
+    if (item && !isZone(item) && item.more) {
+      if (item.node.parent) m.showFull(item.node.parent)
+      return
+    }
     const node = item && (!isZone(item) || known(id)) ? id : ''
     choose(item && !node ? id : '')
     pressed.current = node
     m.update({ inspect: node }, true)
     if (node && window.innerWidth >= 880) m.showInspector(true)
   }
+  const point = (item?: Tile | Zone) => {
+    if (!item) return
+    setPointer({ item, x: 0, y: 0, keys: true })
+    void setViewport(reveal(viewport, item, sizeOf(canvas.current!)))
+  }
+  const start = () =>
+    pointer?.item ??
+    (view.inspect ? wires.anchors.get(view.inspect) : undefined) ??
+    nearest(reachable(area, viewport.zoom), viewport, canvas.current!)
+  const keys = (event: KeyboardEvent) => {
+    if (event.target !== event.currentTarget) return
+    const [step, zoom, item] = [stepOf(event), zoomOf(event), start()]
+    const enter = event.key === 'Enter' || event.key === ' '
+    if (!step && zoom === undefined && !enter && event.key !== 'Escape') return
+    event.preventDefault()
+    if (zoom === 0) return void fitView(fit)
+    if (event.key === 'Escape') return press()
+    if (!item) return
+    if (step) {
+      const items = reachable(area, viewport.zoom)
+      return point(entrance(item, items) ?? neighbor(item, items, step) ?? item)
+    }
+    if (zoom) {
+      const next = Math.max(0.02, Math.min(2.5, viewport.zoom * zoom))
+      return void setCenter(item.x + item.width / 2, item.y + item.height / 2, { zoom: next })
+    }
+    if (isZone(item)) {
+      press(item)
+      show(item)
+      return setPointer({ item, x: 0, y: 0, keys: true })
+    }
+    // A second Enter opens what the first one selected.
+    const opens = view.inspect === item.node.id
+    m.keyed.current = opens || item.more
+    if (opens) m.focus(item.node.id)
+    else press(item)
+  }
+  // Continue with the keyboard when this map replaces another one.
+  useEffect(() => {
+    if (m.keyed.current && document.activeElement === document.body)
+      canvas.current!.parentElement!.querySelector<HTMLElement>('.react-flow')!.focus()
+    m.keyed.current = false
+  }, [])
   const degree = useMemo(() => {
     const count = new Map<string, [number, number]>()
     const add = (id: string, side: 0 | 1, by: number) => {
@@ -158,6 +211,15 @@ function Stage({
     const [incoming, outgoing] = degree.get(item.node.id) ?? [0, 0]
     return `${item.node.type} · ${incoming} incoming · ${outgoing} outgoing`
   }
+  // The keyboard position follows its item when the map moves.
+  const spot = pointer?.keys
+    ? {
+        x: viewport.x + pointer.item.x * viewport.zoom,
+        y: viewport.y + pointer.item.y * viewport.zoom,
+        height: pointer.item.height * viewport.zoom,
+      }
+    : { x: (pointer?.x ?? 0) + 14, y: pointer?.y ?? 0, height: 12 }
+  const name = pointer ? (isZone(pointer.item) ? pointer.item.title : pointer.item.node.label) : ''
   return (
     <div
       className="full"
@@ -191,7 +253,15 @@ function Stage({
         maxZoom={2.5}
         zoomOnDoubleClick={false}
         nodesDraggable={false}
+        nodesFocusable={false}
         elementsSelectable={false}
+        tabIndex={0}
+        aria-label="Full map. Move with the arrow keys and select with Enter."
+        onFocus={(event) => {
+          if (event.target === event.currentTarget && event.target.matches(':focus-visible')) point(start())
+        }}
+        onBlur={() => setPointer(null)}
+        onKeyDown={keys}
         deleteKeyCode={null}
         proOptions={{ hideAttribution: true }}
         style={{ cursor: pointer ? 'pointer' : undefined }}
@@ -200,7 +270,7 @@ function Stage({
           mouse.current = { clientX, clientY }
           look()
         }}
-        onMoveEnd={() => pointer && look()}
+        onMoveEnd={() => pointer && !pointer.keys && look()}
         onPaneMouseLeave={() => setPointer(null)}
       />
       <canvas
@@ -210,15 +280,29 @@ function Stage({
         aria-label={`Full map with ${plural(m.graph.nodes.length + m.graph.areas.length, 'symbol')} and ${plural(wires.symbols.length, 'link')}`}
       />
       <canvas ref={beads} className="flow" aria-hidden />
+      {pointer?.keys && (
+        <div
+          className="full-cursor"
+          style={{
+            left: spot.x,
+            top: spot.y,
+            width: pointer.item.width * viewport.zoom,
+            height: spot.height,
+          }}
+        />
+      )}
+      <p className="spoken" aria-live="polite">
+        {pointer?.keys && name + ' · ' + describe(pointer.item)}
+      </p>
       {pointer && (
         <div
           className="full-tip"
           style={{
-            left: Math.min(pointer.x + 14, (canvas.current?.clientWidth ?? 0) - 270),
-            top: pointer.y + (pointer.y > 90 ? -58 : 20),
+            left: Math.max(8, Math.min(spot.x, (canvas.current?.clientWidth ?? 0) - 270)),
+            top: Math.max(8, spot.y > 90 ? spot.y - 58 : spot.y + spot.height + 8),
           }}
         >
-          <b>{isZone(pointer.item) ? pointer.item.title : pointer.item.node.label}</b>
+          <b>{name}</b>
           <small>{describe(pointer.item)}</small>
         </div>
       )}

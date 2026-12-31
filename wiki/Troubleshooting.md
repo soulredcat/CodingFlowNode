@@ -42,4 +42,13 @@
 | **Esc** | Close a window |
 | **↑ ↓ ← →**, **Home**, **End**, **Enter** | Move through the structure panel |
 
+On the map or full map, after you reach it with **Tab**:
+
+| Keys | Action |
+|---|---|
+| **↑ ↓ ← →** | Move to the next box in that direction |
+| **Enter** | Open the box, or fold and unfold a group. On the full map, the first press selects and the second one opens. |
+| **+**, **-**, **0** | Zoom in, zoom out, show everything |
+| **Esc** | Clear the selection on the full map |
+
 [Back to the guide](Home.md)

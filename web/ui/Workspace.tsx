@@ -25,7 +25,8 @@ import { Logo } from './shell/App'
 import { Inspector } from './panels/Inspector'
 import { Tree } from './panels/Tree'
 import { Dialogs } from './panels/Dialogs'
-import { MapCanvas, Table } from './canvas/Map'
+import { MapCanvas } from './canvas/Map'
+import { Table } from './canvas/Table'
 import { FullMap } from './canvas/full/FullMap'
 
 type Props = {
@@ -53,6 +54,7 @@ export default function Workspace({ session, source, theme, open, close, fail }:
         m.setOverlay('search')
       } else if (!overlay && e.altKey && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
         e.preventDefault()
+        m.keyed.current = !!document.activeElement?.closest('.graph')
         m.move(e.key === 'ArrowLeft' ? -1 : 1)
       }
     }

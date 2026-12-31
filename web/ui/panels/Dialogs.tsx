@@ -4,6 +4,19 @@ import { usePage, type MapState } from '../../domain/useMap'
 import { locationOf, plural } from '../../domain/model'
 import { Kind } from './Tree'
 
+// The part of a name that matches the search.
+function Marked({ text, term }: { text: string; term: string }) {
+  const at = term ? text.toLowerCase().indexOf(term.toLowerCase()) : -1
+  if (at < 0) return text
+  return (
+    <>
+      {text.slice(0, at)}
+      <mark>{text.slice(at, at + term.length)}</mark>
+      {text.slice(at + term.length)}
+    </>
+  )
+}
+
 function SearchPanel({ m }: { m: MapState }) {
   const [text, setText] = useState('')
   const [term, setTerm] = useState('')
@@ -89,9 +102,11 @@ function SearchPanel({ m }: { m: MapState }) {
               <button className={cursor === i ? 'chosen' : ''} key={n.id} onClick={() => choose(n.id)}>
                 <Kind node={n} />
                 <div>
-                  <b>{n.label}</b>
+                  <b>
+                    <Marked text={n.label} term={term.trim()} />
+                  </b>
                   <small>
-                    {locationOf(n)} {n.planned ? '· Planned' : ''}
+                    <Marked text={locationOf(n)} term={term.trim()} /> {n.planned ? '· Planned' : ''}
                   </small>
                 </div>
                 <ArrowRight />

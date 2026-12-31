@@ -1,5 +1,4 @@
 import { MarkerType, type Edge, type Node } from '@xyflow/react'
-import { locationOf } from '../../domain/model'
 import { titleOf } from '../../domain/groups'
 import { linkTone, type Route, type ColorMode, type Tint } from '../../domain/routes'
 import type { Scene, SceneCard } from './layout'
@@ -9,6 +8,8 @@ type Look = {
   selected: string
   highlight: string
   hovered: string
+  // The box that the Tab key stops at.
+  stop: string
   tints: Map<string, Tint>
   toggle: (id: string) => void
 }
@@ -17,7 +18,7 @@ const common = <T>(values: T[], mixed: T) => (values.every((value) => value === 
 export const nameOf = ({ symbol, folded }: SceneCard) => symbol?.label ?? titleOf(folded!.names, 3)
 
 export function paint(scene: Scene, routes: Map<string, Route>, look: Look) {
-  const { mode, selected, highlight, hovered, tints, toggle } = look
+  const { mode, selected, highlight, hovered, stop, tints, toggle } = look
   const ids = new Map(scene.cards.map(({ id }, i) => [id, 's' + i]))
   const names = new Map(scene.cards.map((card) => [card.id, nameOf(card)]))
   const lit = new Map(
@@ -26,12 +27,11 @@ export function paint(scene: Scene, routes: Map<string, Route>, look: Look) {
   const areas = scene.areas.map(({ area, depth, x, y, width, height }): Node => ({
     id: 'a:' + area.id,
     type: 'area',
-    data: { area, depth, tint: tints.get(area.id), toggle },
+    data: { area, depth, tint: tints.get(area.id), toggle, stop: stop === 'a:' + area.id },
     position: { x, y },
     width,
     height,
     zIndex: depth - 1000,
-    focusable: false,
     style: { pointerEvents: 'none' },
   }))
   const cards = scene.cards.map((card): Node => {
@@ -49,8 +49,15 @@ export function paint(scene: Scene, routes: Map<string, Route>, look: Look) {
       return {
         ...shared,
         type: 'folded',
-        data: { card: id, folded, tint: tints.get(folded.id), active, compact: scene.compact, toggle },
-        ariaLabel: titleOf(folded.names) + ' · ' + symbols.length + ' symbols',
+        data: {
+          card: id,
+          folded,
+          tint: tints.get(folded.id),
+          active,
+          compact: scene.compact,
+          toggle,
+          stop: stop === id,
+        },
       }
     }
     return {
@@ -63,10 +70,8 @@ export function paint(scene: Scene, routes: Map<string, Route>, look: Look) {
         active,
         compact: scene.compact,
         step: scene.steps ? own[0].rank + 1 : 0,
+        stop: stop === id,
       },
-      ariaLabel: [symbol!.label, own[0].role, locationOf(symbol!), active && 'Selected']
-        .filter(Boolean)
-        .join(' · '),
     }
   })
   const edges = scene.links.map(({ from, to, type, relations, certainty, label, drawing }, i): Edge => {

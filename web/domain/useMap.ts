@@ -74,12 +74,16 @@ export function useMap(session: Session, original: Source) {
   const [history, setHistory] = useState({ position: 0, views: [initial] })
   const view = history.views[history.position]
   const [pinned, setPinned] = useState<SymbolNode[]>([])
+  // Whether the keyboard was used to open the next map, so it can continue there.
+  const keyed = useRef(false)
   const [overlay, setOverlay] = useState<'search' | 'trace' | 'filters' | 'file' | ''>('')
   const [inspector, showInspector] = useState(window.innerWidth >= 880)
   const [tree, showTree] = useState(window.innerWidth >= 1024)
   const update = (patch: Partial<View>, replace = false) => {
     setHistory(({ position, views }) => {
       const current = { ...views[position], ...patch }
+      // Choosing what is already shown does not add another step to go back through.
+      if (JSON.stringify(current) === JSON.stringify(views[position])) return { position, views }
       const next = views
         .slice(0, position + (replace ? 0 : 1))
         .concat(current, ...(replace ? views.slice(position + 1) : []))
@@ -200,6 +204,7 @@ export function useMap(session: Session, original: Source) {
   return {
     source,
     session,
+    keyed,
     meta,
     history,
     view,

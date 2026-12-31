@@ -18,13 +18,18 @@ export function Card({ data }: NodeProps) {
       className={classes('card', data.active && 'active', data.compact && 'compact', symbol.planned && 'planned')}
       data-tone={route.tone}
       data-role={route.role}
+      data-key={String(data.card)}
+      role="button"
+      tabIndex={data.stop ? 0 : -1}
+      aria-current={data.active ? 'true' : undefined}
+      aria-label={[symbol.label, route.role, locationOf(symbol)].filter(Boolean).join(' · ')}
       title={symbol.label + ' · ' + locationOf(symbol) + ' · ' + route.role}
     >
       <Handle type="target" position={Position.Left} />
       <div className="route-role">
         {data.step ? String(data.step) + ' · ' : ''}
         {route.role}
-        {!!data.active && <CircleDot aria-label="Selected" />}
+        {!!data.active && <CircleDot />}
       </div>
       <div>
         <Kind node={symbol} />
@@ -64,6 +69,8 @@ export function FoldedCard({ data }: NodeProps) {
           <button
             aria-expanded="false"
             aria-label={'Open ' + title}
+            data-key={String(data.card)}
+            tabIndex={data.stop ? 0 : -1}
             onClick={(event) => {
               event.stopPropagation()
               toggle(folded.id)
