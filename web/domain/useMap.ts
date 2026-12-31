@@ -1,0 +1,167 @@
+import { useEffect, useState, useMemo, useRef } from 'react'
+import { empty, type Answer, type Query, type Source, type Session, type SymbolNode } from './model'
+
+export function usePage(source: Source, query?: Query) {
+  const key = JSON.stringify(query)
+  const [state, set] = useState({ key: '', data: empty(), busy: false, error: '' })
+  const controller = useRef<AbortController | null>(null)
+  async function run(after = '') {
+    controller.current?.abort()
+    const ctrl = new AbortController()
+    controller.current = ctrl
+    set((s) => ({ key, data: after ? s.data : empty(), busy: true, error: '' }))
+    try {
+      const page = await source({ ...JSON.parse(key!), after }, ctrl.signal)
+      if (ctrl.signal.aborted) return
+      set((s) => ({
+        key,
+        busy: false,
+        error: '',
+        data: after
+          ? { ...page, nodes: s.data.nodes.concat(page.nodes), edges: s.data.edges.concat(page.edges) }
+          : page,
+      }))
+    } catch (e) {
+      if (!ctrl.signal.aborted)
+        set((s) => ({ ...s, busy: false, error: e instanceof Error ? e.message : 'Query failed.' }))
+    }
+  }
+  useEffect(() => {
+    if (key) void run()
+    return () => controller.current?.abort()
+  }, [key, source])
+  const current = state.key === key ? state : { key, data: empty(), error: '', busy: !!key }
+  return {
+    ...current,
+    more: () => run(current.data.more),
+    cancel: () => {
+      controller.current?.abort()
+      set((s) => ({ ...s, busy: false, error: 'Search stopped.' }))
+    },
+  }
+}
+export type View = {
+  id: string
+  target: string
+  inspect: string
+  mode: 'focus' | 'impact' | 'trace'
+  direction: 'in' | 'out' | 'both'
+  depth: number
+  kinds: string[]
+  exact: boolean
+  planned: boolean
+  table: boolean
+}
+export function useMap(session: Session, original: Source) {
+  const [source] = useState(() => original)
+  const meta = session.meta
+  const initial: View = {
+    id: '',
+    inspect: '',
+    target: '',
+    mode: 'focus',
+    direction: 'both',
+    depth: 1,
+    kinds: meta.kinds.includes('calls') && meta.producer !== 'SCIP' ? ['calls'] : [],
+    planned: false,
+    exact: false,
+    table: false,
+  }
+  const [history, setHistory] = useState({ position: 0, views: [initial] })
+  const view = history.views[history.position]
+  const [pinned, setPinned] = useState<SymbolNode[]>([])
+  const [overlay, setOverlay] = useState<'search' | 'trace' | 'filters' | 'file' | ''>('')
+  const [inspector, showInspector] = useState(window.innerWidth >= 880)
+  const [tree, showTree] = useState(window.innerWidth >= 1024)
+  const update = (patch: Partial<View>, replace = false) => {
+    setHistory(({ position, views }) => {
+      const current = { ...views[position], ...patch }
+      const next = views
+        .slice(0, position + (replace ? 0 : 1))
+        .concat(current, ...(replace ? views.slice(position + 1) : []))
+        .slice(-100)
+      return { position: replace ? position : next.length - 1, views: next }
+    })
+    setOverlay('')
+  }
+  const move = (delta: number) =>
+    setHistory((h) => ({ ...h, position: Math.max(0, Math.min(h.views.length - 1, h.position + delta)) }))
+  const focus = (id: string, replace = false) => {
+    update({ id, mode: 'focus', target: '', inspect: '', depth: 1, direction: 'both' }, replace)
+    showInspector(window.innerWidth >= 880 || !replace)
+    if (window.innerWidth < 1100) showTree(false)
+  }
+  const entries = usePage(source, { op: 'entry', planned: view.planned })
+  const roots = usePage(source, { op: 'children', planned: view.planned })
+  const select = entries.data.nodes[0] ?? roots.data.nodes[0]
+  const first = select?.id
+  useEffect(() => {
+    if (!view.id && !entries.busy && first) focus(first, true)
+  }, [first, view.id, entries.busy])
+  const { id, kinds, planned, exact, depth, target, direction, mode } = view
+  const detail = usePage(source, id ? { op: 'detail', id, planned } : undefined)
+  const symbol = detail.data.nodes[0]
+  const result = usePage(
+    source,
+    id ? { op: 'walk', id, kinds, planned, exact, depth, direction, target } : undefined
+  )
+  const graph = useMemo<Answer>(() => {
+    const d = result.data
+    if (mode !== 'trace' || !d.path.length) return d
+    const list = new Map(d.nodes.map((n) => [n.id, n]))
+    return {
+      ...d,
+      nodes: d.path.map((k) => list.get(k)!),
+      edges: d.edges.filter((e) => {
+        const index = d.path.indexOf(e.from)
+        return index >= 0 && d.path[index + 1] === e.to
+      }),
+    }
+  }, [result.data, mode])
+  const impact = (start: string) =>
+    update({
+      id: start,
+      mode: 'impact',
+      depth: 2,
+      direction: 'in',
+      kinds: ['calls'],
+      inspect: '',
+      target: '',
+      table: true,
+    })
+  const trace = (destination: string) =>
+    update({ mode: 'trace', direction: 'out', depth: 3, target: destination, inspect: '', table: false })
+  const isPartial = (kinds.length ? kinds : meta.kinds).some((kind) => meta.coverage[kind] !== 'full')
+  const pin = (n: SymbolNode) =>
+    setPinned((p) => (p.some((v) => v.id === n.id) ? p.filter((v) => v.id !== n.id) : [...p, n]))
+  const changeScope = () =>
+    update({ planned: !planned, id: '', target: '', inspect: '', mode: 'focus', depth: 1, direction: 'both' })
+  return {
+    source,
+    session,
+    meta,
+    history,
+    view,
+    update,
+    move,
+    focus,
+    trace,
+    impact,
+    changeScope,
+    roots,
+    entries,
+    symbol,
+    result,
+    graph,
+    isPartial,
+    overlay,
+    setOverlay,
+    tree,
+    showTree,
+    inspector,
+    showInspector,
+    pin,
+    pinned,
+  }
+}
+export type MapState = ReturnType<typeof useMap>

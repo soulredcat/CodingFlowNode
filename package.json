@@ -1,0 +1,84 @@
+{
+  "name": "codingflownode",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Offline, portable code map explorer",
+  "author": "soulredcat",
+  "main": "desktop/main/index.cjs",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "check": "tsc --noEmit && cargo fmt --check && cargo clippy --all-targets -- -D warnings && npm run check:source",
+    "check:source": "node tests/source.mjs",
+    "build": "tsc --noEmit && vite build && cargo build --release",
+    "test": "cargo test && node --test tests/*.test.mjs",
+    "test:ui": "playwright test",
+    "start": "electron .",
+    "desktop": "npm run build && npm start",
+    "package": "npm run build && node desktop/main/icon.mjs && electron-builder --linux deb --publish never",
+    "mcp": "node desktop/bridge/client.cjs",
+    "preview": "vite preview --host 127.0.0.1",
+    "test:desktop": "node --test tests/desktop.integration.mjs"
+  },
+  "build": {
+    "appId": "com.soulredcat.codingflownode",
+    "productName": "CodingFlowNode",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "build/web/**",
+      "desktop/**/*.cjs"
+    ],
+    "extraResources": [
+      {
+        "from": "target/release/cfn-pack",
+        "to": "bin/cfn-pack"
+      },
+      {
+        "from": "desktop/bridge/client.cjs",
+        "to": "bin/cfn-mcp"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "ext": "cfn",
+        "name": "CodingFlowNode map",
+        "mimeType": "application/x-codingflownode",
+        "role": "Viewer"
+      }
+    ],
+    "linux": {
+      "category": "Development",
+      "executableName": "codingflownode",
+      "target": "deb",
+      "maintainer": "soulredcat <169375213+soulredcat@users.noreply.github.com>",
+      "syncDesktopName": true,
+      "icon": "build/icon.png"
+    }
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^6.0.2",
+    "@fontsource-variable/jetbrains-mono": "^6.0.2",
+    "@playwright/test": "^1.66.1",
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "@xyflow/react": "^13.1.0",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
+    "lucide-react": "^1.98.0",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "overrides": {
+    "minimatch@>=7 <11.0.8": "11.0.31",
+    "semver@>=7 <7.8.6": "7.8.6",
+    "tar@<8.2.1": "8.2.3"
+  },
+  "desktopName": "codingflownode.desktop"
+}

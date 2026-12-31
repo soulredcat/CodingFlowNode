@@ -1,0 +1,290 @@
+import { useEffect, useMemo, type ReactNode } from 'react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  PanelLeft,
+  PanelRight,
+  File,
+  ChevronDown,
+  Search,
+  LockKeyhole,
+  CircleCheck,
+  Table2,
+  Workflow,
+  SlidersHorizontal,
+  AlertCircle,
+  Bot,
+  LoaderCircle,
+  CornerUpLeft,
+  ArrowLeftRight,
+} from 'lucide-react'
+import { useMap, type MapState } from '../domain/useMap'
+import { findCycle, type Session, type Source } from '../domain/model'
+import { Logo } from './shell/App'
+import { Inspector } from './panels/Inspector'
+import { Tree } from './panels/Tree'
+import { Dialogs } from './panels/Dialogs'
+import { MapCanvas, Table } from './canvas/Map'
+
+type Props = {
+  session: Session
+  source: Source
+  theme: ReactNode
+  open: () => void
+  close: () => void
+  fail: (e: unknown) => void
+}
+
+export default function Workspace({ session, source, theme, open, close, fail }: Props) {
+  const m = useMap(session, source)
+  const {
+    view,
+    meta,
+    history: { position, views },
+    overlay,
+  } = m
+  useEffect(() => {
+    function keys(e: KeyboardEvent) {
+      if (e.key === 'Escape' && overlay) m.setOverlay('')
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        m.setOverlay('search')
+      } else if (!overlay && e.altKey && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        e.preventDefault()
+        m.move(e.key === 'ArrowLeft' ? -1 : 1)
+      }
+    }
+    window.addEventListener('keydown', keys)
+    return () => window.removeEventListener('keydown', keys)
+  })
+  return (
+    <>
+      <header>
+        <Logo />
+        <i />
+        <button className="filename" onClick={() => m.setOverlay('file')}>
+          <File />
+          <span>{session.name}</span>
+          <ChevronDown />
+        </button>
+        <div className="spacer" />
+        <button className="searchbar" title="Search" onClick={() => m.setOverlay('search')}>
+          <Search />
+          <span>Search symbols or commands</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+        <div className="spacer" />
+        <button title="Back" disabled={!position} onClick={() => m.move(-1)}>
+          <ArrowLeft />
+        </button>
+        <button title="Forward" disabled={position === views.length - 1} onClick={() => m.move(1)}>
+          <ArrowRight />
+        </button>
+        <i />
+        {theme}
+        {window.desktop && (
+          <button
+            title={session.sharing ? 'Revoke agent access' : 'Share with an agent'}
+            disabled={session.audit !== 'verified'}
+            className={session.sharing ? 'sharing' : ''}
+            onClick={() => void window.desktop!.share(session.id).catch(fail)}
+          >
+            <Bot />
+            {session.sharing ? 'Revoke' : 'Agent'}
+          </button>
+        )}
+      </header>
+      <main className="workspace">
+        {m.tree && <Tree key={String(view.planned)} m={m} />}
+        <section className="center">
+          <div className="toolbar">
+            <button
+              title="Toggle structure"
+              aria-pressed={m.tree}
+              onClick={() => {
+                m.showTree(!m.tree)
+                if (window.innerWidth < 900) m.showInspector(false)
+              }}
+            >
+              <PanelLeft />
+            </button>
+            <div className="toggle">
+              {[false, true].map((table) => (
+                <button
+                  key={String(table)}
+                  aria-pressed={view.table === table}
+                  onClick={() => m.update({ table }, true)}
+                >
+                  {table ? <Table2 /> : <Workflow />}
+                  {table ? 'Table' : 'Map'}
+                </button>
+              ))}
+            </div>
+            <div className="spacer" />
+            {meta.planned > 0 && (
+              <button className="bordered" onClick={m.changeScope}>
+                {view.planned ? 'Hide planned' : 'Include planned'} · {meta.planned}
+              </button>
+            )}
+            <button className="bordered" onClick={() => m.setOverlay('filters')}>
+              <SlidersHorizontal />
+              Filters{view.exact ? ' · Exact' : ''}
+            </button>
+            <button
+              title="Toggle details"
+              aria-pressed={m.inspector}
+              onClick={() => {
+                m.showInspector(!m.inspector)
+                if (window.innerWidth < 900) m.showTree(false)
+              }}
+            >
+              <PanelRight />
+            </button>
+          </div>
+          <Answer m={m} />
+        </section>
+        {m.inspector && <Inspector m={m} />}
+      </main>
+      <footer>
+        <span>
+          {session.audit === 'checking' ? <LoaderCircle /> : <CircleCheck className="mint" />}
+          {session.audit === 'verified'
+            ? 'Integrity verified'
+            : session.audit === 'checking'
+              ? 'Verification in progress'
+              : 'Local preview'}
+        </span>
+        <button className="stats" onClick={() => m.setOverlay('file')}>
+          {meta.nodes.toLocaleString()} symbols · {meta.edges.toLocaleString()} relationships
+          {meta.missingParents + meta.droppedEdges > 0 && <AlertCircle className="warn" />}
+        </button>
+        <div className="spacer" />
+        <span>
+          <LockKeyhole />
+          Local · Read only
+        </span>
+      </footer>
+      {overlay && <Dialogs m={m} open={open} close={close} />}
+    </>
+  )
+}
+
+function Answer({ m }: { m: MapState }) {
+  const { view, graph, meta, result, update } = m
+  const cycle = useMemo(() => findCycle(graph), [graph])
+  const trace = view.mode === 'trace',
+    impact = view.mode === 'impact'
+  if (!view.id)
+    return (
+      <div className="empty">
+        {m.entries.busy ? (
+          'Reading map…'
+        ) : meta.planned === meta.nodes && meta.nodes > 0 ? (
+          <button className="primary" onClick={m.changeScope}>
+            Show planned symbols
+          </button>
+        ) : (
+          m.roots.error || 'No symbols recorded.'
+        )}
+      </div>
+    )
+  const changeDepth = (depth: number) => update({ depth, inspect: '' })
+  return (
+    <>
+      <div className="heading">
+        <div className="row">
+          <h1>{trace ? 'Trace path' : impact ? 'Potential impact' : 'Symbol focus'}</h1>
+          {(trace || impact) && (
+            <button onClick={() => m.focus(view.id)}>
+              <CornerUpLeft />
+              Focus
+            </button>
+          )}
+        </div>
+        <div className="settings">
+          {impact && <strong>{m.symbol?.label}</strong>}
+          {trace && (
+            <button onClick={() => update({ id: view.target, target: view.id, inspect: '' })}>
+              <ArrowLeftRight />
+              Reverse
+            </button>
+          )}
+          {!trace && !impact && (
+            <select
+              aria-label="Direction"
+              value={view.direction}
+              onChange={(e) => update({ direction: e.target.value as typeof view.direction, inspect: '' })}
+            >
+              <option value="both">Both directions</option>
+              <option value="in">Incoming</option>
+              <option value="out">Outgoing</option>
+            </select>
+          )}
+          <select aria-label="Distance" value={view.depth} onChange={(e) => changeDepth(Number(e.target.value))}>
+            {[1, 2, 3].map((n) => (
+              <option value={n} key={n}>
+                {trace ? 'Up to ' : ''}
+                {n} step{n === 1 ? '' : 's'}
+              </option>
+            ))}
+          </select>
+          <button onClick={() => m.setOverlay('filters')}>
+            {view.kinds.join(', ') || 'All relationships'}
+            <ChevronDown />
+          </button>
+          <small>
+            {graph.nodes.length} symbols · {graph.edges.length} links
+          </small>
+        </div>
+        {m.isPartial && (
+          <div className="notice">
+            <AlertCircle />
+            {meta.producer === 'SCIP'
+              ? 'SCIP references do not establish calls.'
+              : 'Coverage is partial or unknown. Other links may exist.'}
+          </div>
+        )}
+        {graph.partial && (
+          <div className="notice">Partial result. Narrow your filters or browse linked symbols in Details.</div>
+        )}
+        {!!cycle.length && (
+          <details>
+            <summary>Cycle found in these results</summary>
+            {cycle.map((id) => graph.nodes.find((n) => n.id === id)?.label).join(' → ')}
+          </details>
+        )}
+      </div>
+      {result.busy ? (
+        <div className="empty">
+          <button onClick={result.cancel}>Loading · Cancel</button>
+        </div>
+      ) : result.error ? (
+        <div className="empty">
+          {result.error}
+          <button onClick={result.more}>Retry</button>
+        </div>
+      ) : trace && !graph.path.length ? (
+        <div className="empty">
+          {graph.partial
+            ? 'Search incomplete.'
+            : 'No path found within ' + view.depth + ' steps for these filters.'}
+          <button className="primary" onClick={() => m.setOverlay('trace')}>
+            Change destination
+          </button>
+        </div>
+      ) : view.table ? (
+        <Table m={m} />
+      ) : (
+        <MapCanvas key={result.key} m={m} />
+      )}
+      {!result.busy && !result.error && !graph.edges.length && !trace && (
+        <div className="no-links">
+          {m.symbol?.children ? 'Browse this group in Contents.' : 'No matching links recorded.'}
+          <button onClick={() => update({ kinds: [], exact: false, mode: 'focus', direction: 'both' })}>
+            See all relationship types
+          </button>
+        </div>
+      )}
+    </>
+  )
+}

@@ -1,0 +1,134 @@
+export type SymbolNode = {
+  id: string
+  label: string
+  type: string
+  parent?: string | null
+  children?: boolean
+  file?: string
+  line?: number
+  tags?: string[]
+  planned?: boolean
+  summary?: string
+  signature?: string
+  status?: string
+}
+export type Relation = {
+  id: string
+  from: string
+  to: string
+  type: string
+  evidence?: string
+  label?: string
+}
+export type Meta = {
+  project: string
+  revision: string
+  nodes: number
+  edges: number
+  kinds: string[]
+  coverage: Record<string, string>
+  planned: number
+  generated_at?: string
+  droppedEdges: number
+  missingParents: number
+  producer?: string
+}
+export type Query = {
+  op: 'search' | 'children' | 'entry' | 'detail' | 'neighbors' | 'walk' | 'parents'
+  id?: string
+  planned?: boolean
+  exact?: boolean
+  text?: string
+  after?: string
+  direction?: 'in' | 'out' | 'both'
+  depth?: number
+  target?: string
+  kinds?: string[]
+}
+export type Answer = {
+  nodes: SymbolNode[]
+  edges: Relation[]
+  partial: boolean
+  path: string[]
+  more: string
+  distances: Record<string, number>
+}
+export type Session = {
+  id: string
+  name: string
+  meta: Meta
+  audit: 'checking' | 'verified' | 'preview'
+  sharing?: boolean
+}
+export type SessionEvent = { map: Session | null; error?: string; loading?: boolean }
+export type Source = (q: Query, signal?: AbortSignal) => Promise<Answer>
+export interface Desktop {
+  subscribe(fn: (e: SessionEvent) => void): () => void
+  open(): Promise<void>
+  drop(file: File): Promise<void>
+  close(): Promise<void>
+  reload(): Promise<void>
+  share(id: string): Promise<void>
+  query(id: string, q: Query, ticket: string): Promise<Answer>
+  cancel(id: string, ticket: string): Promise<void>
+}
+declare global {
+  interface Window {
+    desktop?: Desktop
+  }
+}
+export const empty = (): Answer => ({
+  nodes: [],
+  edges: [],
+  more: '',
+  partial: false,
+  path: [],
+  distances: Object.create(null),
+})
+export const locationOf = (n: SymbolNode) => [n.file, n.line].filter(Boolean).join(':') || n.type
+
+export const nativeSource =
+  (id: string): Source =>
+  async (q, signal) => {
+    const ticket = crypto.randomUUID()
+    const cancel = () => void window.desktop!.cancel(id, ticket)
+    signal?.throwIfAborted()
+    signal?.addEventListener('abort', cancel, { once: true })
+    try {
+      return await window.desktop!.query(id, q, ticket)
+    } finally {
+      signal?.removeEventListener('abort', cancel)
+    }
+  }
+export function pathTo(data: Answer, start: string, end: string, reverse = false) {
+  if (!end) return []
+  const queue = [start],
+    prev = new Map<string, string>()
+  const seen = new Set(queue)
+  for (const node of queue) {
+    if (node === end) break
+    for (const e of data.edges) {
+      const [a, b] = reverse ? [e.to, e.from] : [e.from, e.to]
+      if (a !== node || seen.has(b)) continue
+      seen.add(b)
+      prev.set(b, a)
+      queue.push(b)
+    }
+  }
+  if (!seen.has(end)) return []
+  const chain = [end]
+  while (prev.has(chain.at(-1)!)) chain.push(prev.get(chain.at(-1)!)!)
+  return reverse ? chain : chain.reverse()
+}
+export function findCycle(data: Answer) {
+  for (const e of data.edges) {
+    const path = pathTo(data, e.to, e.from)
+    if (path.length) return [e.from, ...path]
+  }
+  return []
+}
+export function proof(edges: Relation[]) {
+  if (edges.some((e) => e.evidence === 'inferred')) return 'Inferred'
+  if (!edges.length || edges.some((e) => e.evidence !== 'exact')) return 'Unspecified'
+  return 'Recorded'
+}

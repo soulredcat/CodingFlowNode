@@ -1,0 +1,173 @@
+.graph {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: var(--accent);
+}
+.card {
+  width: 244px;
+  height: 86px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: var(--surface);
+  border: 1px solid var(--outline);
+  border-radius: 11px;
+  padding: 14px 18px;
+  gap: 8px;
+  text-align: left;
+  box-shadow: 0 5px 13px #03071214;
+  cursor: pointer;
+  position: relative;
+}
+.card:hover {
+  border-color: var(--accent);
+}
+.card.active {
+  background: var(--selected);
+  border: 2px solid var(--accent);
+}
+.card.planned {
+  border-style: dashed;
+}
+.card div {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+}
+.card strong,
+.card span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card strong {
+  font: 620 17px var(--mono);
+}
+.card span {
+  font: 13px var(--mono);
+  color: var(--muted);
+  margin-left: 29px;
+}
+.card .react-flow__handle {
+  opacity: 0;
+}
+.zoom {
+  position: absolute;
+  z-index: 2;
+  bottom: 22px;
+  left: 22px;
+  align-items: center;
+  gap: 6px;
+}
+.zoom span {
+  font: 13px var(--mono);
+  min-width: 44px;
+  text-align: center;
+}
+.limit {
+  position: absolute;
+  bottom: 24px;
+  right: 20px;
+  background: var(--panel);
+  border: 1px solid var(--outline);
+}
+.edge-note {
+  position: absolute;
+  z-index: 5;
+  right: 16px;
+  top: 16px;
+  padding: 16px;
+  max-width: 80%;
+  max-height: 55%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--outline);
+  background: var(--panel);
+  border-radius: 10px;
+}
+.edge-note button {
+  margin-left: auto;
+}
+.table-area {
+  overflow: auto;
+  padding: 0 26px 20px;
+  flex: 1;
+}
+.table-area input {
+  font-size: 13px;
+  width: min(260px, 100%);
+  padding: 8px 11px;
+  background: var(--panel);
+  border: 1px solid var(--outline);
+  border-radius: 7px;
+  margin: 4px 0 12px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+th,
+td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+th {
+  color: var(--muted);
+  font-weight: 550;
+}
+thead {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+}
+tbody th {
+  background: var(--surface2);
+  color: var(--sub);
+}
+td:first-child {
+  color: var(--text);
+}
+td {
+  font: 13px var(--mono);
+  color: var(--sub);
+}
+td button {
+  font: 520 14px var(--mono);
+  text-align: left;
+  padding: 0;
+  max-width: 270px;
+}
+tr:has(td):hover {
+  background: var(--surface2);
+}
+td .badge {
+  display: inline-block;
+  font:
+    12px 'Inter Variable',
+    sans-serif;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  padding: 2px 8px;
+}
+.table-area p {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 16px 0;
+}
+@media (max-width: 900px) {
+  .table-area {
+    padding: 0 12px;
+  }
+  td,
+  th {
+    padding: 8px 6px;
+  }
+}

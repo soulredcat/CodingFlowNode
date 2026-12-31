@@ -1,0 +1,155 @@
+.actions > button.open-calls {
+  flex: 1 0 100%;
+  color: var(--accent);
+  background: var(--selected);
+}
+.dialog.call-browser {
+  padding: 0;
+  width: min(92vw, 910px);
+  height: min(85dvh, 720px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.call-browser[open] {
+  display: flex;
+  flex-direction: column;
+}
+.call-head,
+.call-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 21px;
+}
+.call-head {
+  border-bottom: 1px solid var(--line);
+}
+.call-head > svg {
+  color: var(--accent);
+}
+.call-head small {
+  margin-right: auto;
+}
+.call-foot {
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+}
+.call-foot button {
+  white-space: nowrap;
+  padding: 8px 14px;
+}
+.call-layout {
+  display: grid;
+  grid-template-columns: 32% 1fr;
+  flex: 1;
+  min-height: 0;
+}
+.call-trail,
+.call-detail {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.call-trail {
+  background: var(--bg);
+  border-right: 1px solid var(--line);
+  padding: 12px;
+}
+.call-trail button,
+.call-next {
+  text-align: left;
+  width: 100%;
+  padding: 12px;
+  align-items: flex-start;
+  gap: 12px;
+}
+.call-trail button {
+  position: relative;
+}
+.call-trail button[aria-current] {
+  background: var(--selected);
+  color: var(--accent);
+}
+.call-trail span {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  font: 12px var(--mono);
+  border-radius: 50%;
+  background: var(--surface2);
+  border: 1px solid var(--outline);
+}
+.call-trail button:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 24px;
+  top: 36px;
+  bottom: -12px;
+  border-left: 1px solid var(--outline);
+  z-index: 1;
+}
+.call-layout small {
+  display: block;
+  font-weight: 430;
+  margin-top: 4px;
+}
+.call-layout b {
+  font: 570 14px var(--mono);
+}
+.call-layout .call-note {
+  color: var(--mint);
+}
+.call-detail {
+  padding: 24px;
+}
+.call-detail h2 {
+  font: 630 22px var(--mono);
+  outline: none;
+}
+.call-id {
+  font: 13px var(--mono);
+  color: var(--accent);
+}
+.call-detail h3 {
+  margin: 22px 0 4px;
+}
+.call-next {
+  border: 1px solid var(--line);
+  margin-top: 9px;
+  background: var(--surface);
+  align-items: center;
+  justify-content: space-between;
+}
+.call-next svg,
+.call-next b {
+  color: var(--accent);
+}
+.call-end {
+  border-left: 2px solid var(--mint);
+  padding: 10px 14px;
+  background: var(--surface2);
+}
+@media (max-width: 680px) {
+  .call-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+  .call-trail {
+    display: flex;
+    padding: 6px;
+  }
+  .call-trail button {
+    min-width: 180px;
+    padding: 8px;
+  }
+  .call-trail button::after,
+  .call-trail .call-note {
+    display: none;
+  }
+  .call-detail,
+  .call-head,
+  .call-foot {
+    padding: 12px;
+  }
+}
