@@ -1,0 +1,26 @@
+name: Release
+# Pushing an annotated version tag publishes a release with the source code. The first line of the tag message is
+# its title, the rest are its notes.
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - run: |
+          set -euo pipefail
+          read -r type sha < <(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object | .type + " " + .sha')
+          test "$type" = tag || { echo "::error::Use an annotated tag."; exit 1; }
+          gh api "repos/$GH_REPO/git/tags/$sha" --jq .message > message.txt
+          title=$(head -n 1 message.txt)
+          tail -n +2 message.txt | sed '/./,$!d' > notes.md
+          test -n "$title" && test -s notes.md || { echo "::error::Add a title and notes to the tag."; exit 1; }
+          gh release create "$TAG" --verify-tag --title "$title" --notes-file notes.md
