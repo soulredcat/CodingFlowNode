@@ -1,4 +1,5 @@
-import { empty, type Query, type Relation, type Source, type SymbolNode, type Session } from './model'
+import { empty, isContainer, type Query, type Relation, type Source, type SymbolNode, type Session } from './model'
+import { contract, overview } from './overview'
 
 function text(v: unknown): v is string {
   return typeof v === 'string' && v.trim().length > 0 && v.length <= 2048
@@ -118,7 +119,8 @@ export async function preview(file: File): Promise<{ session: Session; query: So
       a.nodes = slice(filtered).map((n) => get(n.id))
       return a
     }
-    if (!nodes.has(id) || !visible(nodes.get(id)!)) throw Error('Symbol unavailable in this scope.')
+    const whole = q.op === 'focus' && !id
+    if (!whole && (!nodes.has(id) || !visible(nodes.get(id)!))) throw Error('Symbol unavailable in this scope.')
     if (q.op === 'detail') {
       a.nodes = [get(id)]
       return a
@@ -146,6 +148,19 @@ export async function preview(file: File): Promise<{ session: Session; query: So
       a.nodes = a.edges.map((e) => get(incoming ? e.from : e.to))
       return a
     }
+    const enclose = () => {
+      const enclosing = new Set<string>()
+      for (const { parent } of a.nodes)
+        for (let at = parent; at && !enclosing.has(at); at = nodes.get(at)!.parent) enclosing.add(at)
+      a.areas = Array.from(enclosing, get)
+      return a
+    }
+    const scope = { all: items.filter(visible), get, edges: valid }
+    if (whole || (q.op === 'focus' && isContainer(get(id)))) {
+      Object.assign(a, overview(scope, q))
+      return enclose()
+    }
+    const reachable = contract(scope, id, q.target || '')
     const queue = [id],
       prev = new Map<string, string>()
     const seen = new Set<string>()
@@ -154,7 +169,7 @@ export async function preview(file: File): Promise<{ session: Session; query: So
     outer: for (const here of queue) {
       if (here === q.target) break
       if (a.distances[here] >= (q.depth || 1)) continue
-      for (const e of valid) {
+      for (const e of reachable) {
         const next =
           e.from === here && q.direction !== 'in' ? e.to : e.to === here && q.direction !== 'out' ? e.from : null
         if (!next || seen.has(e.id)) continue
@@ -181,11 +196,7 @@ export async function preview(file: File): Promise<{ session: Session; query: So
       }
       if (q.direction !== 'in') a.path.reverse()
     }
-    const enclosing = new Set<string>()
-    for (const { parent } of a.nodes)
-      for (let at = parent; at && !enclosing.has(at); at = nodes.get(at)!.parent) enclosing.add(at)
-    a.areas = Array.from(enclosing, get)
-    return a
+    return enclose()
   }
   return { session, query: async (q) => run(q) }
 }

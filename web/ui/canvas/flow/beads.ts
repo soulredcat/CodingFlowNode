@@ -1,3 +1,4 @@
+import { weigh } from '../../../domain/model'
 import { titleHeight } from '../routing/regions'
 import { labelWidth, type Box } from '../routing/paths'
 import { titleWidth, type Scene } from '../layout'
@@ -45,7 +46,7 @@ export function trails(scene: Scene): Trail[] {
       return Math.max(0, free)
     })
     // On a traced path a bead that arrives at a card continues on the next link.
-    const spacing = scene.steps ? 60 : spacingOf(relations.length, length)
+    const spacing = scene.steps ? 60 : spacingOf(weigh(relations), length)
     const start = scene.steps ? spacing - (travelled % spacing) : ((i * golden) % 1) * spacing
     travelled += length
     return { x, y, room, spacing, start }

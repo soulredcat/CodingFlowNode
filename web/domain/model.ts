@@ -20,6 +20,8 @@ export type Relation = {
   type: string
   evidence?: string
   label?: string
+  // Number of recorded relations that an overview shows as one.
+  count?: number
 }
 export type Meta = {
   project: string
@@ -35,7 +37,7 @@ export type Meta = {
   producer?: string
 }
 export type Query = {
-  op: 'search' | 'children' | 'entry' | 'detail' | 'neighbors' | 'walk' | 'parents'
+  op: 'search' | 'children' | 'entry' | 'detail' | 'neighbors' | 'focus' | 'walk' | 'parents'
   id?: string
   planned?: boolean
   exact?: boolean
@@ -54,6 +56,8 @@ export type Answer = {
   areas: SymbolNode[]
   more: string
   distances: Record<string, number>
+  overview?: boolean
+  idle?: number
 }
 export type Session = {
   id: string
@@ -88,6 +92,11 @@ export const empty = (): Answer => ({
   areas: [],
   distances: Object.create(null),
 })
+// Folders, files and classes stand for what they hold. A function with inner functions is still a function.
+export const isContainer = (n: SymbolNode) => !!n.children && n.type !== 'function' && n.type !== 'method'
+export const weigh = (edges: Relation[]) => edges.reduce((sum, e) => sum + (e.count ?? 1), 0)
+export const plural = (count: number, word: string) =>
+  count.toLocaleString() + ' ' + word + (count === 1 ? '' : 's')
 export const locationOf = (n: SymbolNode) => [n.file, n.line].filter(Boolean).join(':') || n.type
 
 export const nativeSource =

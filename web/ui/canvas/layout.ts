@@ -1,5 +1,5 @@
-import { proof, type Answer, type Relation, type SymbolNode } from '../../domain/model'
-import { columns, type Route } from '../../domain/routes'
+import { proof, weigh, type Answer, type Relation, type SymbolNode } from '../../domain/model'
+import { columns, layered, type Route } from '../../domain/routes'
 import { group, type Area, type Folded, type Grouping } from '../../domain/groups'
 import { arrange, type Slot } from './routing/layers'
 import { insets, region, settle, titleHeight, type Region } from './routing/regions'
@@ -33,7 +33,8 @@ function connect(a: Answer, owner: Map<string, string>, folded: Map<string, Fold
       const [{ type, ...first }] = relations
       const certainty = proof(relations)
       const mark = certainty === 'Inferred' ? '≈' : certainty === 'Unspecified' ? '?' : ''
-      const count = relations.length > 1 ? '×' + relations.length : ''
+      const total = weigh(relations)
+      const count = total > 1 ? '×' + total : ''
       const label = [mark, type === 'calls' ? '' : type, count].filter(Boolean).join(' ')
       return { from: owner.get(first.from)!, to: owner.get(first.to)!, type, relations, certainty, label }
     })
@@ -47,9 +48,11 @@ export function layout(a: Answer, routes: Map<string, Route>, grouping: Grouping
   const symbols = new Map(a.nodes.map((n) => [n.id, n]))
   // Folding changes who calls whom on screen, so columns follow the visible links from the focus card.
   const visible =
-    groups.folded.size && !a.path.length
-      ? columns(groups.cards, links, groups.cards[0])
-      : new Map<string, number>()
+    !groups.folded.size || a.path.length
+      ? new Map<string, number>()
+      : a.overview
+        ? layered(groups.cards, links)
+        : columns(groups.cards, links, groups.cards[0])
   const content = groups.cards.map((id) => {
     const folded = groups.folded.get(id)
     const members = folded ? folded.symbols : [symbols.get(id)!]

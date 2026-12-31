@@ -19,7 +19,7 @@ import {
   ArrowLeftRight,
 } from 'lucide-react'
 import { useMap, type MapState } from '../domain/useMap'
-import { findCycle, type Session, type Source } from '../domain/model'
+import { findCycle, plural, weigh, type Session, type Source } from '../domain/model'
 import { Logo } from './shell/App'
 import { Inspector } from './panels/Inspector'
 import { Tree } from './panels/Tree'
@@ -155,7 +155,7 @@ export default function Workspace({ session, source, theme, open, close, fail }:
               : 'Local preview'}
         </span>
         <button className="stats" onClick={() => m.setOverlay('file')}>
-          {meta.nodes.toLocaleString()} symbols · {meta.edges.toLocaleString()} relationships
+          {plural(meta.nodes, 'symbol')} · {plural(meta.edges, 'relationship')}
           {meta.missingParents + meta.droppedEdges > 0 && <AlertCircle className="warn" />}
         </button>
         <div className="spacer" />
@@ -174,7 +174,7 @@ function Answer({ m }: { m: MapState }) {
   const cycle = useMemo(() => findCycle(graph), [graph])
   const trace = view.mode === 'trace',
     impact = view.mode === 'impact'
-  if (!view.id)
+  if (!view.id && view.mode !== 'project')
     return (
       <div className="empty">
         {m.entries.busy ? (
@@ -193,7 +193,9 @@ function Answer({ m }: { m: MapState }) {
     <>
       <div className="heading">
         <div className="row">
-          <h1>{trace ? 'Trace path' : impact ? 'Potential impact' : 'Symbol focus'}</h1>
+          <h1>
+            {trace ? 'Trace path' : impact ? 'Potential impact' : graph.overview ? 'Overview' : 'Symbol focus'}
+          </h1>
           {(trace || impact) && (
             <button onClick={() => m.focus(view.id)}>
               <CornerUpLeft />
@@ -202,7 +204,9 @@ function Answer({ m }: { m: MapState }) {
           )}
         </div>
         <div className="settings">
-          {impact && <strong>{m.symbol?.label}</strong>}
+          {(impact || graph.overview) && (
+            <strong>{view.mode === 'project' ? meta.project : m.symbol?.label}</strong>
+          )}
           {trace && (
             <button onClick={() => update({ id: view.target, target: view.id, inspect: '' })}>
               <ArrowLeftRight />
@@ -220,20 +224,23 @@ function Answer({ m }: { m: MapState }) {
               <option value="out">Outgoing</option>
             </select>
           )}
-          <select aria-label="Distance" value={view.depth} onChange={(e) => changeDepth(Number(e.target.value))}>
-            {[1, 2, 3].map((n) => (
-              <option value={n} key={n}>
-                {trace ? 'Up to ' : ''}
-                {n} step{n === 1 ? '' : 's'}
-              </option>
-            ))}
-          </select>
+          {!graph.overview && (
+            <select aria-label="Distance" value={view.depth} onChange={(e) => changeDepth(Number(e.target.value))}>
+              {[1, 2, 3].map((n) => (
+                <option value={n} key={n}>
+                  {trace ? 'Up to ' : ''}
+                  {plural(n, 'step')}
+                </option>
+              ))}
+            </select>
+          )}
           <button onClick={() => m.setOverlay('filters')}>
             {view.kinds.join(', ') || 'All relationships'}
             <ChevronDown />
           </button>
           <small>
-            {graph.nodes.length} symbols · {graph.edges.length} links
+            {plural(graph.nodes.length, 'symbol')} · {plural(weigh(graph.edges), 'link')}
+            {!!graph.idle && graph.edges.length > 0 && ' · ' + graph.idle.toLocaleString() + ' without links'}
           </small>
         </div>
         {m.isPartial && (
@@ -279,7 +286,9 @@ function Answer({ m }: { m: MapState }) {
       )}
       {!result.busy && !result.error && !graph.edges.length && !trace && (
         <div className="no-links">
-          {m.symbol?.children ? 'Browse this group in Contents.' : 'No matching links recorded.'}
+          {graph.overview
+            ? 'No links between these parts for the current filters.'
+            : 'No matching links recorded.'}
           <button onClick={() => update({ kinds: [], exact: false, mode: 'focus', direction: 'both' })}>
             See all relationship types
           </button>

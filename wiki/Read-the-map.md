@@ -14,6 +14,18 @@ The two panel buttons next to **Map | Table** and **Filters** hide and show the 
 
 ![The same map in the light theme](images/light.png)
 
+## Overview of a project, folder or file
+
+Choose a folder, file or class to see what is inside it and how the parts depend on each other. The boxes button at the top of **Structure** does the same for the whole project. A map without an entry point opens there.
+
+![The parts of a folder and their links](images/overview.png)
+
+- Violet boxes are the contents. Blue ones use them, green ones are used by them and cyan ones do both.
+- Links between two parts are combined. `×9` means that nine recorded links run between them.
+- Parts without any link are counted above the map and listed under **Contents**.
+
+Click a box to look inside it. **Go to parent** in the details takes you one level up.
+
 ## Boxes
 
 The **focus** is the symbol you are looking at. Callers stand to its left and the symbols it calls stand to its right. Each column is one step further away. Choose 1, 2 or 3 steps above the map.

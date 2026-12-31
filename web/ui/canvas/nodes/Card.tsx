@@ -11,6 +11,7 @@ const classes = (...names: unknown[]) => names.filter(Boolean).join(' ')
 export function Card({ data }: NodeProps) {
   const symbol = data.symbol as SymbolNode
   const route = data.route as Route
+  const place = locationOf(symbol).split(/[\\/]/).at(-1)
   return (
     <div
       className={classes('card', data.active && 'active', data.compact && 'compact', symbol.planned && 'planned')}
@@ -30,7 +31,7 @@ export function Card({ data }: NodeProps) {
       </div>
       <span>
         {symbol.planned ? 'Planned · ' : ''}
-        {locationOf(symbol).split(/[\\/]/).at(-1)}
+        {place === symbol.label ? symbol.type : place}
       </span>
       <Handle type="source" position={Position.Right} />
     </div>

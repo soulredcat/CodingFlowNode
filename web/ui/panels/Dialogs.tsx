@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Search, ArrowRight, FolderOpen, RefreshCw, FileX2, X, Check } from 'lucide-react'
 import { usePage, type MapState } from '../../domain/useMap'
-import { locationOf } from '../../domain/model'
+import { locationOf, plural } from '../../domain/model'
 import { Kind } from './Tree'
 
 function SearchPanel({ m }: { m: MapState }) {
@@ -19,8 +19,13 @@ function SearchPanel({ m }: { m: MapState }) {
   }, [text])
   const commands = [
     { label: 'Switch to ' + (m.view.table ? 'map' : 'table'), run: () => m.update({ table: !m.view.table }) },
-    { label: 'Trace path', run: () => m.setOverlay('trace') },
-    { label: 'Potential impact', run: () => m.impact(m.view.id) },
+    { label: 'Project overview', run: () => m.showProject() },
+    ...(m.view.id
+      ? [
+          { label: 'Trace path', run: () => m.setOverlay('trace') },
+          { label: 'Potential impact', run: () => m.impact(m.view.id) },
+        ]
+      : []),
     { label: 'Filter relationships', run: () => m.setOverlay('filters') },
     {
       label: 'Toggle structure',
@@ -182,12 +187,12 @@ export function Dialogs({ m, open, close }: { m: MapState; open: () => void; clo
               </button>
             </div>
             <p>
-              {m.session.name} · {m.meta.nodes.toLocaleString()} symbols · {m.meta.edges.toLocaleString()}{' '}
-              relationships
+              {m.session.name} · {plural(m.meta.nodes, 'symbol')} · {plural(m.meta.edges, 'relationship')}
             </p>
             <p>{m.meta.generated_at ? 'Generated ' + m.meta.generated_at : 'Generation time unknown'}</p>
             <p>
-              {m.meta.missingParents} missing parents · {m.meta.droppedEdges} skipped relationships
+              {plural(m.meta.missingParents, 'missing parent')} ·{' '}
+              {plural(m.meta.droppedEdges, 'skipped relationship')}
             </p>
             <button
               onClick={() => {

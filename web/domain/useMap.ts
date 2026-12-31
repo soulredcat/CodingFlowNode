@@ -45,7 +45,8 @@ export type View = {
   id: string
   target: string
   inspect: string
-  mode: 'focus' | 'impact' | 'trace'
+  // The project view shows the whole map and has no symbol of its own.
+  mode: 'focus' | 'impact' | 'trace' | 'project'
   direction: 'in' | 'out' | 'both'
   depth: number
   kinds: string[]
@@ -92,19 +93,29 @@ export function useMap(session: Session, original: Source) {
     showInspector(window.innerWidth >= 880 || !replace)
     if (window.innerWidth < 1100) showTree(false)
   }
+  const showProject = (replace = false) => {
+    update({ id: '', mode: 'project', target: '', inspect: '', depth: 1, direction: 'both' }, replace)
+    if (window.innerWidth < 1100) showTree(false)
+  }
   const entries = usePage(source, { op: 'entry', planned: view.planned })
   const roots = usePage(source, { op: 'children', planned: view.planned })
-  const select = entries.data.nodes[0] ?? roots.data.nodes[0]
-  const first = select?.id
+  const entry = entries.data.nodes[0]?.id
+  const filled = roots.data.nodes.length > 0
   useEffect(() => {
-    if (!view.id && !entries.busy && first) focus(first, true)
-  }, [first, view.id, entries.busy])
+    if (view.id || view.mode === 'project' || entries.busy) return
+    if (entry) focus(entry, true)
+    else if (filled) showProject(true)
+  }, [entry, filled, view.id, entries.busy])
   const { id, kinds, planned, exact, depth, target, direction, mode } = view
   const detail = usePage(source, id ? { op: 'detail', id, planned } : undefined)
   const symbol = detail.data.nodes[0]
   const result = usePage(
     source,
-    id ? { op: 'walk', id, kinds, planned, exact, depth, direction, target } : undefined
+    mode === 'project' || mode === 'focus'
+      ? id || mode === 'project'
+        ? { op: 'focus', id, kinds, planned, exact, depth, direction }
+        : undefined
+      : { op: 'walk', id, kinds, planned, exact, depth, direction, target }
   )
   const graph = useMemo<Answer>(() => {
     const d = result.data
@@ -166,6 +177,7 @@ export function useMap(session: Session, original: Source) {
     update,
     move,
     focus,
+    showProject,
     trace,
     impact,
     changeScope,

@@ -1,7 +1,7 @@
 import { ReactFlow, useReactFlow, ReactFlowProvider, useViewport } from '@xyflow/react'
 import { Minus, Plus, Maximize, ArrowRight, Repeat2, Pause, Play } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { locationOf, proof, pathTo, type SymbolNode, type Relation } from '../../domain/model'
+import { locationOf, plural, proof, pathTo, weigh, type SymbolNode, type Relation } from '../../domain/model'
 import type { Folded } from '../../domain/groups'
 import type { MapState } from '../../domain/useMap'
 import { Kind } from '../panels/Tree'
@@ -126,7 +126,7 @@ export function MapCanvas({ m }: { m: MapState }) {
               if (item.data.folded) toggle((item.data.folded as Folded).id)
               if (!item.data.symbol) return
               const id = (item.data.symbol as SymbolNode).id
-              if (view.mode === 'focus') m.focus(id)
+              if (view.mode === 'focus' || view.mode === 'project') m.focus(id)
               else m.update({ inspect: id }, true)
               m.showInspector(true)
             }}
@@ -147,7 +147,8 @@ export function MapCanvas({ m }: { m: MapState }) {
             {selected.relations.map((e) => (
               <p key={e.id}>
                 {pairs.size > 1 && labels.get(e.from) + ' → ' + labels.get(e.to) + ' · '}
-                {e.type} · {proof([e])} {e.label}
+                {e.type}
+                {e.count && e.count > 1 ? ' × ' + e.count : ''} · {proof([e])} {e.label}
               </p>
             ))}
           </section>
@@ -257,7 +258,8 @@ export function Table({ m }: { m: MapState }) {
                     </button>
                   </td>
                   <td>
-                    {e.from === e.to && <Repeat2 />} {e.type} {e.label}
+                    {e.from === e.to && <Repeat2 />} {e.type}
+                    {e.count && e.count > 1 ? ' × ' + e.count : ''} {e.label}
                   </td>
                   <td>
                     <Badge value={proof([e])} />
@@ -270,8 +272,8 @@ export function Table({ m }: { m: MapState }) {
       )}
       <p>
         {view.mode === 'impact'
-          ? Math.max(0, graph.nodes.length - 1) + ' potential callers loaded'
-          : graph.edges.length + ' relationships loaded'}
+          ? plural(Math.max(0, graph.nodes.length - 1), 'potential caller') + ' loaded'
+          : plural(weigh(graph.edges), 'relationship') + ' loaded'}
       </p>
     </div>
   )

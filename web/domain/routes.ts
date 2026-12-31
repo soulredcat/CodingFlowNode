@@ -48,6 +48,53 @@ export function columns(ids: string[], edges: Ends[], root: string) {
   return ranks
 }
 
+// An overview has no single focus. Order the cards so that links lead to the right wherever possible.
+export function layered(ids: string[], edges: Ends[]) {
+  const next = new Map(ids.map((id) => [id, new Set<string>()]))
+  const inbound = new Map(ids.map((id) => [id, 0]))
+  for (const { from, to } of edges) {
+    if (from === to || !next.has(from) || !next.has(to) || next.get(from)!.has(to)) continue
+    next.get(from)!.add(to)
+    inbound.set(to, inbound.get(to)! + 1)
+  }
+  // Visit from the cards that call the most and are called the least. Links back into the visit close a cycle.
+  const state = new Map<string, 'open' | 'done'>()
+  const order: string[] = []
+  const forward = new Map<string, string[]>()
+  const visit = (id: string) => {
+    state.set(id, 'open')
+    const ahead = [...next.get(id)!].filter((to) => {
+      if (!state.has(to)) visit(to)
+      return state.get(to) === 'done'
+    })
+    forward.set(id, ahead)
+    state.set(id, 'done')
+    order.unshift(id)
+  }
+  const pull = (id: string) => inbound.get(id)! - next.get(id)!.size
+  for (const id of ids.toSorted((a, b) => pull(a) - pull(b))) if (!state.has(id)) visit(id)
+  const ranks = new Map(ids.map((id) => [id, 0]))
+  for (const id of order)
+    for (const to of forward.get(id)!) ranks.set(to, Math.max(ranks.get(to)!, ranks.get(id)! + 1))
+  // Cards that only call stay next to the card they call.
+  for (const id of order) {
+    const ahead = forward.get(id)!.map((to) => ranks.get(to)!)
+    if (!inbound.get(id) && ahead.length) ranks.set(id, Math.min(...ahead) - 1)
+  }
+  // Without links there is no order, so spread the cards over an even grid.
+  if (!edges.length) ids.forEach((id, i) => ranks.set(id, i % Math.ceil(Math.sqrt(ids.length))))
+  return ranks
+}
+
+function overviewRole(graph: Answer, node: SymbolNode): [string, Tone] {
+  if (!graph.distances[node.id]) return ['Contents', 'violet']
+  if (node.type === 'external') return ['External', 'amber']
+  const enters = graph.edges.some((e) => e.from === node.id)
+  const leaves = graph.edges.some((e) => e.to === node.id)
+  if (enters && leaves) return ['Both ways', 'cyan']
+  return enters ? ['Incoming', 'blue'] : ['Outgoing', 'mint']
+}
+
 export function pickTone(name: string, taken: Set<Tone>) {
   let slot = 0
   for (const char of name) slot = (31 * slot + char.charCodeAt(0)) % palette.length
@@ -74,11 +121,8 @@ function fileColors(nodes: SymbolNode[]) {
 export function routeColors(graph: Answer, root: string, mode: ColorMode, tints: Map<string, Tint>) {
   const incoming = reachable(graph.edges, root, true)
   const outgoing = reachable(graph.edges, root, false)
-  const ranks = columns(
-    graph.nodes.map((n) => n.id),
-    graph.edges,
-    root
-  )
+  const ids = graph.nodes.map((n) => n.id)
+  const ranks = graph.overview ? layered(ids, graph.edges) : columns(ids, graph.edges, root)
   const trace = graph.path
   const files = mode === 'file' ? fileColors(graph.nodes) : new Map<string, Tone>()
   const routes = new Map<string, Route>()
@@ -93,7 +137,8 @@ export function routeColors(graph: Answer, root: string, mode: ColorMode, tints:
       if (rank === 0) [role, tone] = ['Start', 'blue']
       else if (rank === trace.length - 1) [role, tone] = ['End', 'mint']
       else [role, tone] = ['Via', 'violet']
-    } else if (id === root) [role, tone] = ['Focus', 'violet']
+    } else if (graph.overview) [role, tone] = overviewRole(graph, node)
+    else if (id === root) [role, tone] = ['Focus', 'violet']
     else if (before && after) [role, tone] = ['Cycle', 'rose']
     else if (node.type === 'external') [role, tone] = ['External', 'amber']
     else if (before) [role, tone] = ['Incoming', 'blue']
@@ -132,6 +177,7 @@ export function linkTone(source: Route, target: Route, mode: ColorMode) {
   if (target.role === 'End' || source.role === 'Via') return target.tone
   if (target.role === 'External') return target.tone
   if (source.role === 'Related' || target.role === 'Related') return 'slate'
+  if (source.role === 'Both ways' && target.role === 'Contents') return source.tone
   return source.role === 'Incoming' ? source.tone : target.tone
 }
 

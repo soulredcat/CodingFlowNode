@@ -1,3 +1,4 @@
+use super::overview::{members, overview};
 use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, Row, params};
 use serde::{Deserialize, Serialize};
@@ -9,12 +10,12 @@ use std::collections::VecDeque;
 #[serde(default, deny_unknown_fields)]
 pub struct Query {
     op: String,
-    id: String,
+    pub id: String,
     text: String,
-    planned: bool,
-    exact: bool,
-    direction: String,
-    kinds: Vec<String>,
+    pub planned: bool,
+    pub exact: bool,
+    pub direction: String,
+    pub kinds: Vec<String>,
     depth: u8,
     target: String,
     after: String,
@@ -23,13 +24,15 @@ pub struct Query {
 #[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Answer {
-    nodes: Vec<Value>,
-    edges: Vec<Value>,
-    more: String,
-    partial: bool,
-    distances: HashMap<String, usize>,
-    path: Vec<String>,
-    areas: Vec<Value>,
+    pub nodes: Vec<Value>,
+    pub edges: Vec<Value>,
+    pub more: String,
+    pub partial: bool,
+    pub distances: HashMap<String, usize>,
+    pub path: Vec<String>,
+    pub areas: Vec<Value>,
+    pub overview: bool,
+    pub idle: usize,
 }
 
 fn node(row: &Row) -> rusqlite::Result<Value> {
@@ -53,10 +56,26 @@ fn node(row: &Row) -> rusqlite::Result<Value> {
 
 const FIELDS: &str = "n.*, EXISTS(SELECT 1 FROM nodes c WHERE c.parent=n.id AND c.planned<=?1) AS has_child";
 
-fn get(db: &Connection, id: &str, planned: bool) -> Result<Value> {
+pub fn get(db: &Connection, id: &str, planned: bool) -> Result<Value> {
     Ok(db
         .prepare_cached(&format!("SELECT {FIELDS} FROM nodes n WHERE n.id=?2 AND n.planned<=?1"))?
         .query_row(params![planned, id], node)?)
+}
+
+// Keep what a card needs. Summaries and signatures load with the details.
+pub fn linked(mut item: Value) -> Value {
+    item.as_object_mut().unwrap().retain(|k, _| {
+        matches!(
+            k.as_str(),
+            "id" | "label" | "parent" | "file" | "line" | "type" | "group" | "planned" | "children"
+        )
+    });
+    item
+}
+
+// Folders, files and classes stand for what they hold. A function with inner functions is still a function.
+fn container(item: &Value) -> bool {
+    item["children"] == true && !matches!(item["type"].as_str(), Some("function" | "method"))
 }
 
 fn listing(db: &Connection, q: &Query) -> Result<Answer> {
@@ -145,13 +164,7 @@ fn adjacent(db: &Connection, q: &Query, id: &str, inbound: bool, after: &str) ->
             result.more = serde_json::to_string(&key)?;
             break;
         }
-        let mut item = node(row)?;
-        item.as_object_mut().unwrap().retain(|k, _| {
-            matches!(
-                k.as_str(),
-                "id" | "label" | "parent" | "file" | "line" | "type" | "group" | "planned" | "children"
-            )
-        });
+        let item = linked(node(row)?);
         let other: String = row.get("id")?;
         key = (row.get("relation")?, other.clone(), row.get("proof")?, row.get("number")?);
         let (from, to) = if inbound { (other.as_str(), id) } else { (id, other.as_str()) };
@@ -164,7 +177,7 @@ fn adjacent(db: &Connection, q: &Query, id: &str, inbound: bool, after: &str) ->
 }
 
 // Collect every enclosing symbol, nearest levels first, within the space left in one response.
-fn enclosing(db: &Connection, nodes: &[Value], planned: bool) -> Result<Vec<Value>> {
+pub fn enclosing(db: &Connection, nodes: &[Value], planned: bool) -> Result<Vec<Value>> {
     let mut seen = std::collections::HashSet::new();
     let mut queue: VecDeque<String> =
         nodes.iter().filter_map(|n| n["parent"].as_str()).map(String::from).collect();
@@ -190,6 +203,25 @@ fn enclosing(db: &Connection, nodes: &[Value], planned: bool) -> Result<Vec<Valu
 fn walk(db: &Connection, q: &Query) -> Result<Answer> {
     let mut a = Answer::default();
     a.nodes.push(get(db, &q.id, q.planned)?);
+    // A container acts as one symbol that owns every link of its contents.
+    let mut holders: HashMap<String, String> = HashMap::new();
+    let mut content = vec![];
+    for end in [&q.id, &q.target] {
+        if end.is_empty() || !container(&get(db, end, q.planned)?) {
+            continue;
+        }
+        let (found, more) = members(db, end, q.planned)?;
+        a.partial |= more;
+        for (id, _) in found {
+            if id != q.id && !holders.contains_key(&id) {
+                holders.insert(id.clone(), end.clone());
+                if *end == q.id {
+                    content.push(id);
+                }
+            }
+        }
+    }
+    let holder = |id: &str| holders.get(id).map_or(id, String::as_str).to_owned();
     let mut queue = VecDeque::from([q.id.clone()]);
     a.distances.insert(q.id.clone(), 0);
     let mut prev = HashMap::new();
@@ -203,38 +235,51 @@ fn walk(db: &Connection, q: &Query) -> Result<Answer> {
         if depth >= usize::from(q.depth.clamp(1, 3)) {
             continue;
         }
-        for inbound in [false, true] {
-            if (inbound && q.direction == "out") || (!inbound && q.direction == "in") {
-                continue;
-            }
-            let mut cursor = String::new();
-            loop {
-                let page = adjacent(db, q, &id, inbound, &cursor)?;
-                for (n, e) in page.nodes.into_iter().zip(page.edges) {
-                    if !seen.insert(e["id"].clone().to_string()) {
-                        continue;
-                    }
-                    let next = n["id"].as_str().unwrap().to_owned();
-                    bytes += n.to_string().len() + e.to_string().len();
-                    if bytes > 330000 || a.nodes.len() >= 120 || a.edges.len() >= 240 {
-                        a.partial = true;
-                        break 'walk;
-                    }
-                    if !a.distances.contains_key(&next) {
-                        a.distances.insert(next.clone(), depth + 1);
-                        prev.insert(next.clone(), id.clone());
-                        queue.push_back(next);
-                        a.nodes.push(n);
-                    }
-                    a.edges.push(e);
-                    if a.distances.contains_key(&q.target) {
-                        break 'walk;
-                    }
+        let sources = if id == q.id { content.as_slice() } else { &[] };
+        for source in std::iter::once(&id).chain(sources) {
+            for inbound in [false, true] {
+                if (inbound && q.direction == "out") || (!inbound && q.direction == "in") {
+                    continue;
                 }
-                if page.more.is_empty() {
-                    break;
+                let mut cursor = String::new();
+                loop {
+                    let page = adjacent(db, q, source, inbound, &cursor)?;
+                    for (mut n, mut e) in page.nodes.into_iter().zip(page.edges) {
+                        if !seen.insert(e["id"].clone().to_string()) {
+                            continue;
+                        }
+                        let other = n["id"].as_str().unwrap().to_owned();
+                        let next = holder(&other);
+                        if next == id && (other != id || *source != id) {
+                            continue;
+                        }
+                        if next != other {
+                            n = linked(get(db, &next, q.planned)?);
+                        }
+                        for end in ["from", "to"] {
+                            e[end] = json!(holder(e[end].as_str().unwrap()));
+                        }
+                        bytes += n.to_string().len() + e.to_string().len();
+                        if bytes > 330000 || a.nodes.len() >= 120 || a.edges.len() >= 240 {
+                            a.partial = true;
+                            break 'walk;
+                        }
+                        if !a.distances.contains_key(&next) {
+                            a.distances.insert(next.clone(), depth + 1);
+                            prev.insert(next.clone(), id.clone());
+                            queue.push_back(next);
+                            a.nodes.push(n);
+                        }
+                        a.edges.push(e);
+                        if a.distances.contains_key(&q.target) {
+                            break 'walk;
+                        }
+                    }
+                    if page.more.is_empty() {
+                        break;
+                    }
+                    cursor = page.more;
                 }
-                cursor = page.more;
             }
         }
     }
@@ -276,6 +321,8 @@ pub fn run(db: &Connection, q: Query) -> Result<Answer> {
             get(db, &q.id, q.planned)?;
             adjacent(db, &q, &q.id, q.direction == "in", &q.after)
         }
+        "focus" if q.id.is_empty() || container(&get(db, &q.id, q.planned)?) => overview(db, &q),
+        "focus" => walk(db, &q),
         "walk" => {
             ensure!(
                 q.target.is_empty() || matches!(q.direction.as_str(), "in" | "out"),

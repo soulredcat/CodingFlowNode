@@ -135,6 +135,66 @@ fn typed_paths_preserve_direction_evidence_and_multiplicity() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn containers_show_and_follow_the_links_of_their_contents() {
+    let dir = tempdir().unwrap();
+    let node = |id: &str, kind: &str, parent: &str| {
+        let mut item = json!({"id":id,"label":id,"type":kind});
+        if !parent.is_empty() {
+            item["parent"] = json!(parent);
+        }
+        item
+    };
+    let call = |from: &str, to: &str, evidence: &str| json!({"type":"calls","from":from,"to":to,"evidence":evidence});
+    let map = build(
+        dir.path(),
+        json!({"version":1,"project":"nested","nodes":[
+            node("src","folder",""), node("a.rs","file","src"), node("b.rs","file","src"), node("idle.rs","file","src"),
+            node("a1","function","a.rs"), node("a2","function","a.rs"), node("inner","function","a2"),
+            node("b1","function","b.rs"), node("tests","folder",""), node("check","function","tests")],
+            "edges":[call("a1","a2","exact"), call("a1","b1","exact"), call("inner","b1","inferred"),
+                call("check","a1","exact"), call("b1","b1","exact")]}),
+    );
+    let edges = |a: &Value| {
+        let mut list: Vec<_> = a["edges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| {
+                format!(
+                    "{}>{} {} {}",
+                    e["from"].as_str().unwrap(),
+                    e["to"].as_str().unwrap(),
+                    e["count"],
+                    e["evidence"].as_str().unwrap()
+                )
+            })
+            .collect();
+        list.sort();
+        list
+    };
+    let show = |id: &str, direction: &str| read(&map, json!({"op":"focus","id":id,"direction":direction}));
+    assert_eq!(edges(&show("", "both")), ["tests>src 1 exact"]);
+    let folder = show("src", "both");
+    assert_eq!(edges(&folder), ["a.rs>b.rs 2 inferred", "tests>a.rs 1 exact"]);
+    assert_eq!(folder["idle"], 1);
+    assert_eq!(folder["distances"], json!({"a.rs":0,"b.rs":0,"tests":1}));
+    assert_eq!(edges(&show("src", "out")), ["a.rs>b.rs 2 inferred"]);
+    let file = show("a.rs", "both");
+    assert_eq!(edges(&file), ["a1>a2 1 exact", "a1>b.rs 1 exact", "a2>b.rs 1 inferred", "tests>a1 1 exact"]);
+    assert_eq!(edges(&show("a.rs", "in")), ["a1>a2 1 exact", "tests>a1 1 exact"]);
+    // A function with an inner function keeps its own links.
+    assert_eq!(show("a2", "both")["overview"], false);
+
+    let impact = read(&map, json!({"op":"walk","id":"b.rs","direction":"in","depth":2}));
+    assert_eq!(impact["distances"], json!({"b.rs":0,"a1":1,"inner":1,"check":2}));
+    // Links that stay inside a container do not turn it into its own caller.
+    assert!(impact["edges"].as_array().unwrap().iter().all(|e| e["from"] != e["to"]));
+    let trace = read(&map, json!({"op":"walk","id":"tests","target":"b.rs","direction":"out","depth":3}));
+    assert_eq!(trace["path"], json!(["tests", "a1", "b.rs"]));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn walks_include_named_groups_and_every_enclosing_level() {
     let dir = tempdir().unwrap();
     let mut data = fixture();

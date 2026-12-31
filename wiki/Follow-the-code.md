@@ -37,7 +37,7 @@ Select the function you plan to change and press **Potential impact**.
 
 ![Callers grouped by distance](images/impact.png)
 
-The table lists direct callers first, then the callers of those callers. **Show on map** draws the same result. The list only contains what the map records, so check the code before you delete anything.
+The table lists direct callers first, then the callers of those callers. **Show on map** draws the same result. For a folder, file or class, the list covers everything inside it. The list only contains what the map records, so check the code before you delete anything.
 
 ## Filter relationships
 
