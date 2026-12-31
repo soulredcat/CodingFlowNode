@@ -1,6 +1,7 @@
-use crate::parallel::{cores, map, parts, ranges, spread};
+use crate::parallel::{amount, cores, map, parts, ranges, spread};
+use crate::storage::metadata;
 use anyhow::Result;
-use rusqlite::{Connection, Rows, params};
+use rusqlite::{Connection, OptionalExtension, Rows, params, params_from_iter};
 use std::collections::HashMap;
 
 // Projects beyond this size only load their outermost symbols.
@@ -65,8 +66,37 @@ fn size(db: &Connection, id: &str, planned: bool) -> Result<usize> {
     Ok(count as usize)
 }
 
+// Read the whole hierarchy from its index, which is a fraction of the table. It does not tell what is planned.
+fn hierarchy(db: &Connection, total: usize) -> Result<Vec<Chunk>> {
+    // Rows from all over the table show where the parents lie.
+    let mut limits = vec![];
+    let mut sample = db.prepare("SELECT parent FROM nodes WHERE rowid>=?1 AND parent IS NOT NULL LIMIT 1")?;
+    for (from, _) in ranges(db, "nodes", parts(total, cores()))?.into_iter().skip(1) {
+        limits.extend(sample.query_row([from], |row| row.get::<_, String>(0)).optional()?);
+    }
+    limits.sort();
+    limits.dedup();
+    let sql = |range: &str| format!("SELECT id, parent FROM nodes INDEXED BY children WHERE parent {range}");
+    let mut tasks = vec![(sql("IS NULL"), vec![])];
+    match limits.last() {
+        Some(last) => {
+            tasks.push((sql("<?1"), vec![&limits[0]]));
+            tasks.extend(limits.windows(2).map(|pair| (sql(">=?1 AND parent<?2"), pair.iter().collect())));
+            tasks.push((sql(">=?1"), vec![last]));
+        }
+        None => tasks.push((sql("IS NOT NULL"), vec![])),
+    }
+    spread(db, &tasks, |db, (sql, range)| Chunk::read(db.prepare(sql)?.query(params_from_iter(range))?))
+}
+
 pub fn load(db: &Connection, id: &str, planned: bool) -> Result<Symbols> {
-    let total = if id.is_empty() { count(db, planned)? } else { usize::MAX };
+    let mut total = if id.is_empty() { amount(db, "nodes")? } else { usize::MAX };
+    if id.is_empty() && total > WHOLE {
+        total = count(db, planned)?;
+    }
+    if total <= WHOLE && (planned || metadata(db)?["planned"] == 0) {
+        return Ok(Symbols { chunks: hierarchy(db, total)?, missing: 0 });
+    }
     if total <= WHOLE {
         // Reading the whole table in parts is much faster than following the hierarchy.
         let spans = ranges(db, "nodes", parts(total, cores()))?;

@@ -1,7 +1,7 @@
 use super::cancelled;
 use super::query::Query;
 use super::tree::{Known, NONE};
-use crate::parallel::{cores, map, parts, ranges, spread};
+use crate::parallel::{amount, cores, map, parts, ranges, spread};
 use anyhow::{Result, ensure};
 use rusqlite::{Connection, Row};
 use std::cmp::Reverse;
@@ -115,11 +115,11 @@ pub fn bundle(
         (place != NONE && place < ENDS).then_some(place)
     };
     // Links that start in the same place end up in the same list, so the lists can be combined independently.
-    let amount = match sources {
+    let links = match sources {
         Some(sources) => sources.len() * 4,
-        None => db.query_row("SELECT count(*) FROM edges", [], |row| row.get::<_, i64>(0))? as usize,
+        None => amount(db, "edges")?,
     };
-    let lists = parts(amount, cores());
+    let lists = parts(links, cores());
     type Lists = (Vec<Vec<u64>>, HashMap<String, Option<u32>>);
     let start = || -> Lists { (vec![vec![]; lists], HashMap::new()) };
     let read = |(links, numbers): &mut Lists, row: &Row, from: u32| -> Result<()> {

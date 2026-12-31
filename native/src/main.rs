@@ -40,7 +40,7 @@ fn run() -> Result<()> {
         [one] if one == Path::new("--help") || one == Path::new("-h") => println!("{HELP}"),
         [cmd, path] if cmd == Path::new("read") => reader::serve(path)?,
         [cmd, path] if cmd == Path::new("check") => {
-            storage::audit(path, parallel::cores())?;
+            storage::audit(path, parallel::cores(), || ())?;
             println!("{}", storage::metadata(&open(path)?)?);
         }
         [cmd, n, e, path] if cmd == Path::new("generate") => {

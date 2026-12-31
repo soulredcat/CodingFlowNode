@@ -3,6 +3,12 @@ use common::{build, tool};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
+#[cfg(target_os = "linux")]
+use std::{
+    io::{BufRead, BufReader, Write},
+    process::Stdio,
+    time::{Duration, Instant},
+};
 use tempfile::tempdir;
 
 // Large enough to be split between threads.
@@ -137,4 +143,40 @@ fn entries_keep_their_order_and_errors_name_the_entry() {
     assert!(fails(&|_| (), 40).contains("EOF"));
     // Nothing stays behind after a failure.
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 3);
+}
+
+// How long the check of the file waits while questions never stop.
+#[cfg(target_os = "linux")]
+fn checked_after(map: &Path) -> Duration {
+    let mut reader =
+        tool().arg("read").arg(map).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut input = reader.stdin.take();
+    let lines = BufReader::new(reader.stdout.take().unwrap()).lines().map(|line| line.unwrap());
+    let start = Instant::now();
+    let mut waited = None;
+    // Every line, first the one about the map and then every answer, brings the next question. The reader ends when
+    // there are no more.
+    for (seq, line) in lines.enumerate() {
+        if line == "{\"audit\":true}" {
+            waited = Some(start.elapsed());
+        }
+        if waited.is_some() || start.elapsed() > Duration::from_secs(30) {
+            input = None;
+        }
+        if let Some(input) = &mut input {
+            std::thread::sleep(Duration::from_millis(5));
+            writeln!(input, "{}", json!({"seq":seq + 1,"query":{"op":"children"}})).unwrap();
+        }
+    }
+    assert!(reader.wait().unwrap().success());
+    waited.expect("The check never got its turn")
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_check_waits_for_questions_but_not_forever() {
+    let dir = tempdir().unwrap();
+    let map = build(dir.path(), large());
+    // A busy machine can pause this test long enough for the check to start early, but not every time.
+    assert!((0..3).any(|_| checked_after(&map) > Duration::from_secs(2)));
 }

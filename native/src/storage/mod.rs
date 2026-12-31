@@ -146,7 +146,7 @@ pub fn publish(path: &Path, load: impl FnOnce(&Connection) -> Result<Value>) -> 
     tx.execute("INSERT INTO meta VALUES(?)", [info.to_string()])?;
     tx.commit()?;
     db.close().map_err(|(_, e)| e)?;
-    audit(temp.path(), cores())?;
+    audit(temp.path(), cores(), || ())?;
     temp.as_file().sync_all()?;
     crate::companions(path)?;
     temp.persist_noclobber(path)?;

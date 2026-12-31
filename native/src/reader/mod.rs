@@ -11,7 +11,8 @@ mod tree;
 use crate::{companions, open, parallel::cores, sandbox, stamp, storage};
 use anyhow::{Result, ensure};
 use serde_json::{Value, json};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::{
     io::{self, BufRead, Read},
     path::Path,
@@ -26,14 +27,34 @@ fn cancelled() -> bool {
     seq > 0 && CANCELLED.load(Ordering::Acquire) == seq
 }
 
+// The check of the whole file takes every core. Just after a map was opened it steps aside while someone waits
+// for an answer, and a moment longer because questions often follow each other.
+static ASKED: Mutex<Option<Instant>> = Mutex::new(None);
+static ASKING: AtomicBool = AtomicBool::new(false);
+const QUIET: Duration = Duration::from_millis(150);
+const PATIENCE: Duration = Duration::from_secs(3);
+fn asking(now: bool) {
+    *ASKED.lock().unwrap() = Some(Instant::now());
+    ASKING.store(now, Ordering::Release);
+}
+fn step_aside(opened: Instant) {
+    let recent = || ASKED.lock().unwrap().is_some_and(|at| at.elapsed() < QUIET);
+    while opened.elapsed() < PATIENCE && (ASKING.load(Ordering::Acquire) || recent()) {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 pub fn serve(path: &Path) -> Result<()> {
     let initial = stamp(path)?;
     sandbox::reader(path)?;
     let mut db = open(path)?;
     let meta = storage::metadata(&db)?;
     ensure!(initial == stamp(path)?, "Map changed");
+    // The first question comes right after this line.
+    asking(false);
     println!("{}", json!({"meta":meta}));
     let file = path.to_owned();
+    let opened = Instant::now();
     // Check the file in the background on every core. Queries go first.
     std::thread::spawn(move || {
         #[cfg(target_os = "linux")]
@@ -41,7 +62,8 @@ pub fn serve(path: &Path) -> Result<()> {
         unsafe {
             libc::nice(15)
         };
-        let passed = storage::audit(&file, cores()).is_ok() && stamp(&file).is_ok_and(|s| s == initial);
+        let passed = storage::audit(&file, cores(), || step_aside(opened)).is_ok()
+            && stamp(&file).is_ok_and(|s| s == initial);
         println!("{}", json!({"audit":passed}));
         if !passed {
             std::process::exit(2)
@@ -68,6 +90,7 @@ pub fn serve(path: &Path) -> Result<()> {
     for request in recv {
         let seq = request["seq"].as_u64().unwrap_or(0);
         CURRENT.store(seq, Ordering::Release);
+        asking(true);
         let start = Instant::now();
         db.progress_handler(2000, Some(move || start.elapsed() > Duration::from_secs(4) || cancelled()))?;
         ensure!(active == stamp(path)?, "Map changed");
@@ -94,6 +117,7 @@ pub fn serve(path: &Path) -> Result<()> {
         };
         ensure!(response.len() <= 524288, "Response exceeds limit");
         println!("{response}");
+        asking(false);
     }
     Ok(())
 }

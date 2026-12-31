@@ -82,7 +82,7 @@ impl Pool {
     fn lease(&self) -> Result<Lease<'_>> {
         let idle = self.idle.lock().unwrap().pop();
         let db = if let Some(db) = idle { db } else { crate::open(&self.path)? };
-        db.pragma_update(None, "cache_size", -((CACHE / self.threads).clamp(256, 4096) as i64))?;
+        db.pragma_update(None, "cache_size", -((CACHE / self.threads).clamp(256, 512) as i64))?;
         Ok(Lease(self, Some(db)))
     }
     pub fn run<T: Sync, R: Send>(
@@ -116,13 +116,23 @@ pub fn spread<T: Sync, R: Send>(
     }
 }
 
+// The first and the last row number. SQLite only looks them up right away when it is asked for one at a time.
+// Both in one query read the whole table.
+fn ends(db: &Connection, table: &str) -> Result<Option<(i64, i64)>> {
+    let sql = format!("SELECT (SELECT min(rowid) FROM {table}), (SELECT max(rowid) FROM {table})");
+    let ends: (Option<i64>, Option<i64>) = db.query_row(&sql, [], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(ends.0.zip(ends.1))
+}
+
+// A table has at most this many rows. Counting them would read all of them.
+pub fn amount(db: &Connection, table: &str) -> Result<usize> {
+    let Some((low, high)) = ends(db, table)? else { return Ok(0) };
+    Ok(usize::try_from(i128::from(high) - i128::from(low) + 1).unwrap_or(usize::MAX))
+}
+
 // Split a table into ranges of row numbers.
 pub fn ranges(db: &Connection, table: &str, parts: usize) -> Result<Vec<(i64, i64)>> {
-    let ends: (Option<i64>, Option<i64>) =
-        db.query_row(&format!("SELECT min(rowid),max(rowid) FROM {table}"), [], |r| {
-            Ok((r.get(0)?, r.get(1)?))
-        })?;
-    let (Some(low), Some(high)) = ends else { return Ok(vec![]) };
+    let Some((low, high)) = ends(db, table)? else { return Ok(vec![]) };
     let size = i128::from(high) - i128::from(low) + 1;
     let at = |part: usize| (i128::from(low) + size * part as i128 / parts as i128) as i64;
     let last = |part: usize| if part == parts { high } else { at(part) - 1 };
@@ -132,4 +142,41 @@ pub fn ranges(db: &Connection, table: &str, parts: usize) -> Result<Vec<(i64, i6
 // More parts than threads keep all of them busy until the end. A small amount of work is not split.
 pub fn parts(amount: usize, threads: usize) -> usize {
     (amount / 20_000).clamp(1, threads * 2)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    #[test]
+    fn ranges_cover_every_row_without_reading_the_table() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE t(x); CREATE TABLE gaps(x); CREATE TABLE wide(x);
+            INSERT INTO gaps(rowid) VALUES (-7),(3),(90);
+            INSERT INTO wide(rowid) VALUES (-9223372036854775808),(9223372036854775807);",
+        )
+        .unwrap();
+        assert_eq!((amount(&db, "t").unwrap(), ranges(&db, "t", 4).unwrap()), (0, vec![]));
+        db.execute_batch(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<50000) INSERT INTO t SELECT i FROM n",
+        )
+        .unwrap();
+        for (table, low, high) in [("t", 1, 50_000), ("gaps", -7, 90), ("wide", i64::MIN, i64::MAX)] {
+            let steps = Arc::new(AtomicUsize::new(0));
+            let counter = steps.clone();
+            let count = move || {
+                counter.fetch_add(1, Ordering::Relaxed);
+                false
+            };
+            db.progress_handler(100, Some(count)).unwrap();
+            let size = usize::try_from(i128::from(high) - i128::from(low) + 1).unwrap_or(usize::MAX);
+            assert_eq!(amount(&db, table).unwrap(), size);
+            let spans = ranges(&db, table, 7).unwrap();
+            assert!(steps.load(Ordering::Relaxed) < 5, "{table} was read");
+            assert_eq!((spans[0].0, spans[spans.len() - 1].1), (low, high));
+            assert!(spans.windows(2).all(|pair| pair[0].1 + 1 == pair[1].0));
+        }
+    }
 }

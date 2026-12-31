@@ -1,4 +1,4 @@
-use crate::parallel::{each, parts, ranges};
+use crate::parallel::{amount, each, parts, ranges};
 use anyhow::{Result, ensure};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, params, params_from_iter};
@@ -222,13 +222,12 @@ fn perform(db: &Connection, seed: &RandomState, task: &Task) -> Result<Prints> {
     Ok(Prints::default())
 }
 
-// Verify a finished map on several cores.
-pub fn audit(path: &Path, threads: usize) -> Result<()> {
+// Verify a finished map on several cores. Every step first waits for its turn.
+pub fn audit(path: &Path, threads: usize, turn: impl Fn() + Sync) -> Result<()> {
     let db = crate::open(path)?;
     let mut tasks = vec![Task::Structure, Task::Totals];
     for (table, Table { name, columns, indexes }) in TABLES.iter().enumerate() {
-        let size: i64 = db.query_row(&format!("SELECT count(*) FROM {name}"), [], |r| r.get(0))?;
-        let spans = ranges(&db, name, parts(size as usize, threads))?;
+        let spans = ranges(&db, name, parts(amount(&db, name)?, threads))?;
         for (at, (_, order)) in indexes.iter().enumerate() {
             let mut limits = vec![];
             if *name == "edges" {
@@ -254,7 +253,11 @@ pub fn audit(path: &Path, threads: usize) -> Result<()> {
     }
     let seed = RandomState::new();
     let mut total = Prints::default();
-    for found in each(path, threads, &tasks, |db, task| perform(db, &seed, task))? {
+    let work = |db: &Connection, task: &Task| {
+        turn();
+        perform(db, &seed, task)
+    };
+    for found in each(path, threads, &tasks, work)? {
         for (total, found) in total.as_flattened_mut().iter_mut().zip(found.as_flattened()) {
             *total = Print(total.0 + found.0, total.1.wrapping_add(found.1));
         }
