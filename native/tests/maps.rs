@@ -148,10 +148,12 @@ fn walks_include_named_groups_and_every_enclosing_level() {
         nodes.push(level);
     }
     nodes[4]["group"] = json!("engine/cache/rows");
+    nodes[1]["group"] = json!("db");
     let map = build(dir.path(), data.clone());
     let result = read(&map, json!({"op":"walk","id":"a","depth":1,"direction":"out"}));
     let areas = result["areas"].as_array().unwrap();
     assert_eq!(areas.len(), 301);
+    assert_eq!(result["nodes"][1]["group"], "db");
     assert_eq!(areas[0]["id"], "file");
     assert_eq!(areas[300]["group"], "engine/cache/rows");
     for path in ["", "engine//cache", "/db", " "] {

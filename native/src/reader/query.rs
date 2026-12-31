@@ -149,7 +149,7 @@ fn adjacent(db: &Connection, q: &Query, id: &str, inbound: bool, after: &str) ->
         item.as_object_mut().unwrap().retain(|k, _| {
             matches!(
                 k.as_str(),
-                "id" | "label" | "parent" | "file" | "line" | "type" | "planned" | "children"
+                "id" | "label" | "parent" | "file" | "line" | "type" | "group" | "planned" | "children"
             )
         });
         let other: String = row.get("id")?;
