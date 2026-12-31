@@ -81,9 +81,8 @@ export function open(path, name, readMap) {
       if (entries && (!entries.length || entries.length > MOST)) throw Error(`Pass 1 to ${MOST} entries.`)
       return me.change((data) => {
         const saved = save(data, view, me.id, entries ?? [{ part, id, fields, before }])
-        if (!entries) return { saved: short(saved[0].entry) }
         const answer = saved.map(({ part, entry }) => (entry.id ? part + ' ' + entry.id : part))
-        return { saved: answer, next: nextStep(view(data), me.id) }
+        return { saved: entries ? answer : short(saved[0].entry), next: nextStep(view(data), me.id) }
       })
     },
 

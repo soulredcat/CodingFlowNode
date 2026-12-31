@@ -223,8 +223,11 @@ export function problemsOf(p, now = Date.now()) {
   }
   for (const entry of p.list('discussions'))
     if (entry.status === 'open') note('discussions', entry, 'Discussed, but not settled')
-  for (const phase of p.list('roadmap'))
-    if (phaseState(p, phase.id) === 'gate') note('roadmap', phase, 'Finished, but its gate has not passed')
+  for (const phase of p.list('roadmap')) {
+    const failed = gatesAfter(p, phase.id).filter((gate) => stateOf(p, gate, { phase: phase.id }) === 'failed')
+    if (failed.length) note('roadmap', phase, 'Its last check failed: ' + failed.map(nameOf).join(', '))
+    else if (phaseState(p, phase.id) === 'gate') note('roadmap', phase, 'Finished, but its gate has not passed')
+  }
   for (const section of /** @type {import('./schema.mjs').Section[]} */ (Object.keys(sections)))
     for (const entry of p.list(section))
       for (const link of links(section, entry))
