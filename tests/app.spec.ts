@@ -236,3 +236,37 @@ test('cycles and external boundaries stay distinguishable in the map and call tr
   )
   await expect(page.locator('.call-next').filter({ hasText: 'api()' })).toHaveAttribute('data-tone', 'amber')
 })
+
+test('role text stays legible on highlighted cards across the palette', async ({ page }) => {
+  await open(page, map)
+  const card = page.locator('.card.active')
+  await expect(card).toBeVisible()
+  for (const theme of ['Dark', 'Light']) {
+    if (theme === 'Light') await page.getByTitle('Light theme').click()
+    const ratios = await card.evaluate((element) => {
+      const sample = element.cloneNode(true) as HTMLElement
+      element.parentElement!.append(sample)
+      const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+      function luminance(color: string) {
+        context.fillStyle = color
+        context.fillRect(0, 0, 1, 1)
+        const [r, g, b] = Array.from(context.getImageData(0, 0, 1, 1).data, (byte) => {
+          const c = byte / 255
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+        })
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      const result: Record<string, number> = {}
+      for (const tone of ['blue', 'mint', 'violet', 'amber', 'rose', 'slate', 'cyan', 'orange', 'lime', 'pink']) {
+        sample.dataset.tone = tone
+        const ink = luminance(getComputedStyle(sample.querySelector('.route-role')!).color)
+        const fill = luminance(getComputedStyle(sample).backgroundColor)
+        result[tone] = (Math.max(ink, fill) + 0.05) / (Math.min(ink, fill) + 0.05)
+      }
+      sample.remove()
+      return result
+    })
+    for (const [tone, ratio] of Object.entries(ratios))
+      expect(ratio, theme + ' ' + tone).toBeGreaterThanOrEqual(4.5)
+  }
+})
