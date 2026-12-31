@@ -38,6 +38,14 @@ An arrow points from the caller to the symbol it calls.
 
 A line never runs behind a box it does not belong to. Hover over a box to bring out its own lines.
 
+### Moving beads
+
+Beads travel along each line from the caller to the symbol it calls. Lines with more recorded links carry more beads, and on a traced path they run from the start to the end. Hover over a box to see only the beads on its own lines.
+
+The beads show direction. They are not live traffic, because the app never runs your code.
+
+The pause button next to the zoom controls stops them, and the app remembers your choice. They stay off when your system asks for reduced motion.
+
 ## Colors
 
 Choose what the colors of the boxes and lines mean with the palette menu above the map.

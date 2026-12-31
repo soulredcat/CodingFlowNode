@@ -1,5 +1,5 @@
 import { ReactFlow, useReactFlow, ReactFlowProvider, useViewport } from '@xyflow/react'
-import { Minus, Plus, Maximize, ArrowRight, Repeat2 } from 'lucide-react'
+import { Minus, Plus, Maximize, ArrowRight, Repeat2, Pause, Play } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { locationOf, proof, pathTo, type SymbolNode, type Relation } from '../../domain/model'
 import type { Folded } from '../../domain/groups'
@@ -9,6 +9,7 @@ import { layout } from './layout'
 import { paint } from './paint'
 import { Legend } from './Legend'
 import { Link } from './Link'
+import { Flow, useFlow } from './flow/Flow'
 import { AreaBox } from './nodes/AreaBox'
 import { Card, FoldedCard } from './nodes/Card'
 
@@ -16,7 +17,7 @@ const types = { card: Card, folded: FoldedCard, area: AreaBox }
 const linkTypes = { link: Link }
 type LinkData = { relations: Relation[]; title: string; tone: string }
 
-function Zoom() {
+function Zoom({ flow }: { flow: ReturnType<typeof useFlow> }) {
   const { zoomIn, zoomOut, fitView } = useReactFlow()
   const { zoom } = useViewport()
   return (
@@ -32,6 +33,11 @@ function Zoom() {
       <button title="Fit to screen" onClick={() => fitView({ padding: '6%', maxZoom: 1.2 })}>
         <Maximize />
       </button>
+      {flow.allowed && (
+        <button title={flow.on ? 'Pause flow' : 'Play flow'} onClick={flow.toggle}>
+          {flow.on ? <Pause /> : <Play />}
+        </button>
+      )}
     </div>
   )
 }
@@ -65,6 +71,7 @@ export function MapCanvas({ m }: { m: MapState }) {
   const [hovered, setHovered] = useState('')
   const [selected, setSelected] = useState<LinkData | null>(null)
   const [level, setLevel] = useState('')
+  const flow = useFlow()
   const scene = useMemo(() => layout(graph, routes, grouping, closed), [graph, routes, grouping, closed])
   const toggle = useCallback(
     (id: string) => {
@@ -125,7 +132,8 @@ export function MapCanvas({ m }: { m: MapState }) {
             }}
           />
           <Follow grouping={grouping} closed={closed} level={level} />
-          <Zoom />
+          {flow.on && <Flow scene={scene} edges={edges} />}
+          <Zoom flow={flow} />
         </ReactFlowProvider>
         {scene.limited && (
           <button className="limit" onClick={() => m.update({ table: true })}>

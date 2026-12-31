@@ -22,6 +22,10 @@
 
 **The map is too busy.** Fold the groups, choose 1 step or switch to **Table**. The map draws at most 40 boxes and 80 lines.
 
+**The lines do not move.** Press the play button next to the zoom controls. If there is no such button, your system asks apps for reduced motion.
+
+**The app uses the processor while I only look at a map.** The moving beads need a little power all the time. Pause them next to the zoom controls.
+
 **I do not see the Groups choice.** No symbol in the current view has a `group`. See [Name your own groups](Groups.md#name-your-own-groups).
 
 ## Shortcuts

@@ -7,6 +7,7 @@ See how the parts of a codebase connect. CodingFlowNode opens a map of your code
 ![A function in focus with its callers, its calls and the groups they belong to](wiki/images/focus.png)
 
 - **Follow a call.** Step through a call tree, trace the path between two functions, or list what may break when you change one.
+- **See the direction.** Beads run along every line from the caller to the symbol it calls. You can pause them.
 - **Group the parts.** Give code a group such as `engine` or `db`, with subgroups as deep as you need. Each group has its own color and folds into a single box.
 - **Work offline.** The app only reads the map file. It does not need the source code, a server or a network connection.
 - **Open large projects.** A `.cfn` map is one portable file. A synthetic map with one million symbols and ten million links has been opened locally.
