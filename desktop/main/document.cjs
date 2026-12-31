@@ -141,8 +141,10 @@ class Document {
     this.notify(message)
   }
 
-  async query(query, ticket) {
+  // With a version there is only an answer as long as that one is open.
+  async query(query, ticket, version) {
     for (;;) {
+      if (version !== undefined && version !== this.version) return
       const { reader } = this
       try {
         return await reader.query(query, ticket)

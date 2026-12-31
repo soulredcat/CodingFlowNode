@@ -6,6 +6,7 @@ import {
   Brain,
   Bug,
   Flag,
+  FilePen,
   FlaskConical,
   Gavel,
   History,
@@ -17,9 +18,11 @@ import {
   MessagesSquare,
   NotebookPen,
   ShieldCheck,
+  User,
   type LucideIcon,
 } from 'lucide-react'
-import { nameOf } from '../../../desktop/bridge/project/schema.mjs'
+import { trustOf } from '../../../desktop/bridge/project/proof.mjs'
+import { nameOf, OWNER } from '../../../desktop/bridge/project/schema.mjs'
 import { presenceOf, phaseState } from '../../../desktop/bridge/project/rules.mjs'
 import type { MapState } from '../../domain/useMap'
 import { ago, keyOf, type Entry, type Project, type Section } from '../../domain/work'
@@ -36,6 +39,7 @@ export const icons: Record<Section, LucideIcon> = {
   rules: Gavel,
   architecture: Landmark,
   nodes: Boxes,
+  proposals: FilePen,
   decisions: BookOpen,
   discussions: MessagesSquare,
   notes: NotebookPen,
@@ -56,6 +60,7 @@ export const titles: Record<Section, string> = {
   rules: 'Rules',
   architecture: 'Architecture',
   nodes: 'Nodes',
+  proposals: 'Proposals',
   decisions: 'Decisions',
   discussions: 'Discussions',
   notes: 'Notes',
@@ -66,6 +71,20 @@ export const titles: Record<Section, string> = {
 }
 
 export { nameOf }
+// Where a result comes from, from the weakest source to the strongest.
+export const sources = {
+  unknown: {
+    short: 'Unknown source',
+    long: 'Nobody knows where this comes from, so it does not count as passed.',
+  },
+  reported: { short: 'Said by its own agent', long: 'The agent that did the work says this itself.' },
+  other: { short: 'Seen by another agent', long: 'An agent that did not do the work checked this.' },
+  run: {
+    short: 'Command was run',
+    long: 'The tool ran the command of the gate itself and wrote down how it ended.',
+  },
+  owner: { short: 'Confirmed by the owner', long: 'The owner says so.' },
+}
 const tones: Record<string, string> = {
   'To do': 'slate',
   'In progress': 'blue',
@@ -92,6 +111,7 @@ const tones: Record<string, string> = {
   Objection: 'rose',
   Agreement: 'mint',
   Finding: 'blue',
+  Declined: 'rose',
 }
 const words: Record<string, string> = {
   todo: 'To do',
@@ -162,8 +182,8 @@ export function Person({ project, id }: { project: Project; id?: string }) {
   const agent = project.get('agents', id)
   return (
     <span className="person">
-      <Bot />
-      {agent ? nameOf(agent) : id}
+      {id === OWNER ? <User /> : <Bot />}
+      {agent ? nameOf(agent) : id === OWNER ? 'Owner' : id}
     </span>
   )
 }
@@ -220,6 +240,8 @@ export function Line({
   const state = !plain && stateOf(m, project, section, entry, now)
   const Icon = icons[section]
   const count = entry.nodes?.length ?? 0
+  const about =
+    note ?? (section === 'evidence' ? sources[trustOf(project, entry)].short : entry.title && entry.text)
   return (
     <button
       className="line"
@@ -230,7 +252,7 @@ export function Line({
       <Icon />
       <span>
         <b>{nameOf(entry)}</b>
-        {(note ?? (entry.title && entry.text)) && <small>{note ?? entry.text}</small>}
+        {about && <small>{about}</small>}
       </span>
       {count > 0 && (
         <small className="count" title={count + (count === 1 ? ' symbol' : ' symbols') + ' on the map'}>

@@ -8,7 +8,10 @@ class Refusal extends Error {}
 
 const known = [
   [/symbol unavailable/i, 'No symbol has this id in the open map. Find it with search_symbols.'],
-  [/busy|stopped|cancelled|query unavailable/i, 'The question took too long or does not fit this map. Check the ids, or ask for less.'],
+  [
+    /busy|stopped|cancelled|query unavailable/i,
+    'The question took too long or does not fit this map. Check the ids, or ask for less.',
+  ],
   [/map closed|map changed|reader closed/i, 'The map was closed or replaced. Call map_status again.'],
   [
     /too large|exceeds limit/i,

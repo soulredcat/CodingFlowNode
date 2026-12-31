@@ -12,6 +12,7 @@ See how the parts of a codebase connect. CodingFlowNode opens a map of your code
 - **See the direction.** Beads run along every line from the caller to the symbol it calls. You can pause them.
 - **Group the parts.** Give code a group such as `engine` or `db`, with subgroups as deep as you need. Each group has its own color and folds into a single box.
 - **Plan with your agents.** Coding agents share the goals, tasks, rules, decisions and evidence of a project in one file. It always names one next step, so nobody has to guess the direction.
+- **Trust results, not promises.** Nothing counts as done without evidence, and each result says where it comes from. Only you change rules and gates.
 - **Know why something is open.** Phases, sub-phases and subtasks go as deep as you need. Each one says what it waits for, and agents discuss blockers until there is an outcome.
 - **Work offline.** The app only reads the map file. It does not need the source code, a server or a network connection.
 - **Open large projects.** A `.cfn` map is one portable file. A synthetic map with one million symbols and ten million links has been opened locally. Packing, checking and reading use every processor core.
@@ -92,6 +93,7 @@ Start with [the wiki](wiki/Home.md).
 | [Create a map](wiki/Create-a-map.md) | The JSON format, SCIP and `cfn-pack` |
 | [Connect an agent](wiki/Connect-an-agent.md) | Read-only access for a local AI agent |
 | [Work with agents](wiki/Work-with-agents.md) | Goals, tasks, gates and memory that several coding agents share |
+| [Check the work](wiki/Check-the-work.md) | Which results count, and what only you decide |
 | [Troubleshooting](wiki/Troubleshooting.md) | Messages, limits and shortcuts |
 
 ## Status

@@ -1,3 +1,5 @@
+import { short } from './context.mjs'
+import { OWNER, sections } from './schema.mjs'
 import { put } from './store.mjs'
 
 const slug = (name) =>
@@ -20,6 +22,23 @@ const runs = (pid) => {
 export class Agent {
   constructor(store, name) {
     Object.assign(this, { store, name })
+    // The version of each entry that this agent has seen, or wrote itself.
+    this.seen = new Map()
+  }
+
+  see(project, part, id) {
+    this.seen.set(part + ' ' + id, project.get(part, id)?.revision ?? 0)
+  }
+
+  // Somebody else may have changed an entry since this agent read it. It has to see that before it writes.
+  unchanged(project, part, id) {
+    const entry = id === undefined ? undefined : project.get(part, id)
+    const known = this.seen.get(part + ' ' + id) ?? this.joined ?? Infinity
+    if (!entry || (entry.revision ?? 0) <= known) return
+    this.see(project, part, id)
+    throw Error(
+      `Somebody else changed ${part} "${id}" after you read it. Now it is ${JSON.stringify(short(entry))}. Send your change again if it still fits.`
+    )
   }
 
   taken(entry) {
@@ -30,7 +49,8 @@ export class Agent {
   // The name that this client goes by. Somebody else may use the plain one right now.
   who(agents) {
     if (this.id) return this.id
-    const base = slug(this.name)
+    // Nobody works under the name of the owner.
+    const base = slug(this.name) === OWNER ? OWNER + '-agent' : slug(this.name)
     let id = base
     for (let number = 2; agents.some((entry) => entry.id === id && this.taken(entry)); number++)
       id = base + '-' + number
@@ -46,6 +66,7 @@ export class Agent {
       // What others did in the meantime is news.
       const last = agents.find((entry) => entry.id === id)
       this.since = last?.left_at ?? last?.seen_at
+      this.joined = data.revision
     }
     const agent = put(data, 'agents', this.id, { left_at: null, title: this.name, ...fields, seen_at: now })
     agent.pid = process.pid
@@ -63,7 +84,13 @@ export class Agent {
   change(edit) {
     const answer = this.store.change((data, project) => {
       this.join(data)
-      return edit(data, project)
+      const answer = edit(data, project)
+      // What it wrote itself is no surprise later.
+      const { revision } = data
+      for (const part of Object.keys(sections))
+        for (const entry of data[part] ?? [])
+          if (entry.revision === revision) this.seen.set(part + ' ' + entry.id, revision)
+      return answer
     })
     this.wrote = true
     return answer

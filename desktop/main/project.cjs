@@ -4,8 +4,6 @@ const { basename } = require('node:path')
 const { besideMap } = require('../bridge/project/place.cjs')
 const { settled, stampOf } = require('./files.cjs')
 
-const LIMIT = 4 * 1024 * 1024
-
 // The project file next to the open map. Agents write it, so it may appear or change at any time. The window checks
 // and shows its text.
 class ProjectFile {
@@ -29,7 +27,8 @@ class ProjectFile {
     try {
       const info = await lstat(this.path)
       if (!info.isFile()) throw Error('The project file has to be a regular file.')
-      if (info.size > LIMIT) throw Error('The project file is larger than 4 MiB.')
+      const { LIMIT } = await import('../bridge/project/schema.mjs')
+      if (info.size > LIMIT) throw Error(`The project file is larger than ${LIMIT / 1048576} MiB.`)
       this.state = { name, text: await readFile(this.path, 'utf8'), updated: info.mtimeMs }
     } catch (error) {
       this.state = { ...this.state, error: error.message }

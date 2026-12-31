@@ -5,6 +5,7 @@
 //   node, nodes                      symbols of the code map
 //   @part, @part*                    one or several entries of another part
 //   [a, b, c]                        one of these words, the first is assumed when it is missing
+//   flag, number, fields             yes or no, a whole number, the fields of another entry
 export const sections = {
   goals: {
     one: 'goal',
@@ -50,6 +51,7 @@ export const sections = {
       nodes: 'nodes',
       agent: '@agents',
       claimed_at: 'time',
+      done_at: 'time',
     },
   },
   issues: {
@@ -71,24 +73,28 @@ export const sections = {
     one: 'gate',
     about:
       'Checks that need passed evidence. A task gate holds back "done", a phase gate holds back the next phase. Without a phase or tasks a task gate applies to every task, and a phase gate to every outermost phase.',
+    how: 'check holds the command that has to end well. proof says whose word counts: run is the command itself, run by the tool, other is somebody who did not do the work, reported is the agent itself. auto means run with a command and other without one.',
     fields: {
       title: 'line',
       text: 'text',
       applies: ['task', 'phase'],
       check: 'line',
+      proof: ['auto', 'reported', 'other', 'run', 'owner'],
       phase: '@roadmap',
       tasks: '@tasks*',
     },
   },
   evidence: {
     one: 'evidence',
-    about: 'Commits, tests, benchmarks and reviews that show what was really done.',
+    about:
+      'Commits, tests, benchmarks and reviews that show what was really done. It stays as it was written, and the newest result decides.',
     fields: {
       title: 'line',
       text: 'text',
       kind: ['test', 'commit', 'benchmark', 'review', 'other'],
       result: ['info', 'passed', 'failed'],
       ref: 'line',
+      source: ['reported', 'run', 'owner'],
       gate: '@gates',
       tasks: '@tasks*',
       issues: '@issues*',
@@ -110,6 +116,23 @@ export const sections = {
     one: 'node',
     about: 'What a symbol of the code map is responsible for. The ID is the one from the map.',
     fields: { title: 'line', text: 'text' },
+  },
+  proposals: {
+    one: 'proposal',
+    about:
+      'Changes that wait for the owner, because agents cannot make them: to rules, gates, limits, boundaries, the words of a request or the criteria of a goal, and moving work past a gate.',
+    how: 'part and entry name what should change, change holds the new fields, before moves it, removes takes it away, and text says why.',
+    fields: {
+      title: 'line',
+      text: 'text',
+      status: ['open', 'accepted', 'declined'],
+      part: 'line',
+      entry: 'line',
+      change: 'fields',
+      before: 'line',
+      removes: 'flag',
+      answer: 'text',
+    },
   },
   decisions: {
     one: 'decision',
@@ -175,14 +198,22 @@ export const sections = {
   },
 }
 // Every entry can carry these.
-export const common = { created_at: 'time', updated_at: 'time', by: '@agents' }
+export const common = {
+  created_at: 'time',
+  updated_at: 'time',
+  by: '@agents',
+  revision: 'number',
+  seal: 'line',
+}
+// Who changed an entry that agents must not change.
+export const OWNER = 'owner'
 
-export const LIMIT = 4 * 1024 * 1024
-const ENTRIES = 20000
+// Every change writes the whole file, so it has to stay within what a computer reads in a moment.
+export const LIMIT = 64 * 1024 * 1024
 const lengths = { line: 300, text: 16000, id: 2048 }
 
 const isText = (value, most) => typeof value === 'string' && value.trim().length > 0 && value.length <= most
-const isList = (value, test) => Array.isArray(value) && value.length <= 1000 && value.every(test)
+const isList = (value, test) => Array.isArray(value) && value.length <= 100000 && value.every(test)
 export const stances = ['comment', 'proposal', 'objection', 'agreement']
 const isMessage = ({ text, by, at, kind } = {}) =>
   isText(text, 4000) &&
@@ -202,6 +233,10 @@ function fault(kind, value) {
     return isList(value, isStep) ? '' : 'must be a list of {"text": "…", "done": true or false}'
   if (kind === 'messages')
     return isList(value, isMessage) ? '' : `must be a list of {"text", "by", "at", "kind": ${stances.join('|')}}`
+  if (kind === 'flag') return typeof value === 'boolean' ? '' : 'must be true or false'
+  if (kind === 'number') return Number.isSafeInteger(value) && value >= 0 ? '' : 'must be a whole number'
+  if (kind === 'fields')
+    return value && typeof value === 'object' && !Array.isArray(value) ? '' : 'must hold fields and their values'
   if (kind === 'words' || kind === 'nodes' || kind.endsWith('*'))
     return isList(value, (item) => isText(item, lengths.id)) ? '' : 'must be a list of texts'
   return isText(value, lengths.id) ? '' : 'must be the ID of one entry'
@@ -234,33 +269,40 @@ export function check(section, entry, strict = false) {
  *   issues?: string[], cause?: string, fix?: string, reason?: string, outcome?: string, messages?: Message[],
  *   tags?: string[], steps?: Step[], criteria?: Step[], check?: string, ref?: string, why?: string, next?: string,
  *   role?: string, from?: string, to?: string, created_at?: string, updated_at?: string, claimed_at?: string,
- *   seen_at?: string, left_at?: string, ended_at?: string
+ *   done_at?: string, seen_at?: string, left_at?: string, ended_at?: string, proof?: string, source?: string, part?: string,
+ *   entry?: string, change?: Record<string, unknown>, before?: string, removes?: boolean, answer?: string,
+ *   revision?: number, seal?: string
  * }} Entry
  * @typedef {{
- *   name: string, summary: string, list: (section: Section) => Entry[],
+ *   name: string, summary: string, revision: number, list: (section: Section) => Entry[],
  *   get: (section: Section, id?: string) => Entry | undefined
  * }} Project
  */
 
 // Read a project file. Errors name the entry and the field.
 /** @param {string} source @returns {Project} */
-export function parse(source) {
-  let data
+export const parse = (source) => from(load(source))
+
+/** @param {string} source */
+export function load(source) {
   try {
-    data = JSON.parse(source)
+    return JSON.parse(source)
   } catch {
     throw Error('The project file is not valid JSON.')
   }
+}
+
+// The same for data that was read already.
+/** @param {any} data @returns {Project} */
+export function from(data) {
   if (data?.version !== 1 || !isText(data.project, 300))
     throw Error('A project file needs "version": 1 and a "project" name.')
   if (data.summary !== undefined && !isText(data.summary, lengths.text)) throw Error('The summary must be a text.')
   const lists = new Map()
   const places = new Map()
-  let total = 0
   for (const section of Object.keys(sections)) {
     const entries = data[section] ?? []
     if (!Array.isArray(entries)) throw Error(`${section} must be a list.`)
-    if ((total += entries.length) > ENTRIES) throw Error(`A project file holds up to ${ENTRIES} entries.`)
     const known = new Map()
     const { fields } = sections[section]
     const assumed = Object.entries(fields).filter(([, kind]) => Array.isArray(kind))
@@ -276,6 +318,7 @@ export function parse(source) {
   return {
     name: data.project,
     summary: data.summary ?? '',
+    revision: data.revision ?? 0,
     list: (section) => lists.get(section),
     get: (section, id) => (id === undefined ? undefined : places.get(section).get(id)),
   }

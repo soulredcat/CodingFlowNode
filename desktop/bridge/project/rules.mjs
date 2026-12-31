@@ -1,4 +1,6 @@
+import { proofOf, stateOf, time, wants } from './proof.mjs'
 import { nameOf, sections } from './schema.mjs'
+import { isIntact, sealed } from './seal.mjs'
 import { around, tasksOf, treeOf } from './tree.mjs'
 /** @typedef {import('./schema.mjs').Project} Project @typedef {import('./schema.mjs').Entry} Entry */
 
@@ -10,8 +12,6 @@ export function* links(section, entry) {
     for (const id of [entry[key]].flat()) yield { key, section: kind.slice(1).replace('*', ''), id }
   }
 }
-
-const time = (value) => (value ? Date.parse(value) : 0)
 
 // Whether a part of the map, for example a folder, holds a symbol. Most IDs continue the ID of what holds them.
 export const covers = (part, id) => id === part || (id.startsWith(part) && !/^[\w-]/.test(id.slice(part.length)))
@@ -56,37 +56,6 @@ export const gatesAfter = (p, phase) =>
         (gate.phase ? gate.phase === phase : !treeOf(p).phases.places.get(phase)?.depth)
     )
 
-// The newest result decides. Evidence from before a task was claimed belongs to earlier work.
-/** @returns {'open' | 'passed' | 'failed'} */
-function verdict(evidence, since = 0) {
-  let last
-  for (const entry of evidence)
-    if (entry.result !== 'info' && time(entry.created_at) >= since)
-      if (!last || time(entry.created_at) >= time(last.created_at)) last = entry
-  return /** @type {'passed' | 'failed' | undefined} */ (last?.result) ?? 'open'
-}
-
-/** @param {Project} p @param {Entry} gate @param {{ task?: Entry, phase?: string }} place */
-export const stateOf = (p, gate, { task, phase }) =>
-  verdict(
-    p
-      .list('evidence')
-      .filter(
-        (entry) => entry.gate === gate.id && (task ? entry.tasks?.includes(task.id) : entry.phase === phase)
-      ),
-    task && time(task.claimed_at)
-  )
-
-// How well a finished task is supported: by passed evidence, by a failed one, or by nothing but its status.
-/** @param {Project} p @param {Entry} task @returns {'proven' | 'failed' | 'claimed'} */
-export function proofOf(p, task) {
-  const evidence = treeOf(p).evidence.get(task.id) ?? []
-  // Two kinds of checks may disagree, so each one has to end well.
-  const checks = Map.groupBy(evidence, (entry) => entry.gate ?? entry.kind)
-  const verdicts = [...checks.values()].map((entries) => verdict(entries))
-  return verdicts.includes('failed') ? 'failed' : verdicts.includes('passed') ? 'proven' : 'claimed'
-}
-
 // The gates between phases that have not passed, in the order of the phases.
 /** @param {Project} p */
 function closedGates(p) {
@@ -99,48 +68,99 @@ function closedGates(p) {
 }
 
 // The gates that hold back a phase: those after the phases before it, but not after the ones that it is part of.
-/** @param {Project} p @param {string} [id] @returns {string[]} */
-export function heldBy(p, id) {
+/** @param {Project} p @param {string} [id] @returns {{ gate: Entry, phase: Entry }[]} */
+export function holding(p, id) {
   const { phases } = treeOf(p)
   const closed = id ? closedGates(p) : []
   if (!closed.length) return []
   const own = around(phases, id)
   const place = phases.places.get(id ?? '')?.at ?? 0
-  return closed
-    .filter((gate) => gate.place < place && !own.includes(gate.phase))
-    .map(
-      ({ gate, phase }) => `Gate ${gate.id} "${nameOf(gate)}" after ${phase.id} "${nameOf(phase)}" has not passed.`
-    )
+  return closed.filter((gate) => gate.place < place && !own.includes(gate.phase))
+}
+/** @param {Project} p @param {string} [id] @returns {string[]} */
+export const heldBy = (p, id) =>
+  holding(p, id).map(
+    ({ gate, phase }) => `Gate ${gate.id} "${nameOf(gate)}" after ${phase.id} "${nameOf(phase)}" has not passed.`
+  )
+
+// What a task needs but does not have yet. A subtask also waits for what its task needs.
+/** @param {Project} p @param {Entry} task @returns {string[]} */
+function openNeeds(p, task) {
+  const { tasks } = treeOf(p)
+  const open = new Map()
+  for (const holder of around(tasks, task.id))
+    for (const id of holder.needs ?? []) {
+      const need = p.get('tasks', id)
+      if (need?.status === 'done' || (holder !== task && around(tasks, id).includes(holder))) continue
+      open.set(id, `Task ${id}${need ? ' "' + nameOf(need) + '"' : ''} is not done.`)
+    }
+  return [...open.values()]
 }
 
-// Why nobody should start a task yet.
+// Why nobody should start a task yet, or finish it.
 /** @param {Project} p @param {Entry} task @returns {string[]} */
-export function waitsFor(p, task) {
-  const reasons = []
-  for (const id of task.needs ?? []) {
-    const need = p.get('tasks', id)
-    if (need?.status !== 'done') reasons.push(`Task ${id}${need ? ' "' + nameOf(need) + '"' : ''} is not done.`)
-  }
-  return [...reasons, ...heldBy(p, treeOf(p).phaseOf.get(task.id))]
-}
+export const waitsFor = (p, task) => [...openNeeds(p, task), ...heldBy(p, treeOf(p).phaseOf.get(task.id))]
 
 /** @param {Project} p @param {Entry} task @returns {Entry[]} */
 export const partsOf = (p, task) => treeOf(p).tasks.places.get(task.id)?.children ?? []
 
+/** @param {Project} p @param {Entry} task */
+function openParts(p, task) {
+  const steps = (task.steps ?? []).filter((step) => !step.done).map((step) => `Step "${step.text}" is open.`)
+  const parts = partsOf(p, task).filter((part) => part.status !== 'done')
+  return [...steps, ...parts.map((part) => `Subtask ${part.id} "${nameOf(part)}" is not done.`)]
+}
+
+export const unproven = 'It needs passed evidence that shows the result, such as a test, a commit or a review.'
+// Nothing counts as done without a result that shows it. A task with subtasks rests on theirs.
+/** @param {Project} p @param {Entry} task @param {number} [since] */
+function openProof(p, task, since) {
+  const proof = partsOf(p, task).length ? 'proven' : proofOf(p, task, since)
+  if (proof === 'failed') return ['Its last check failed, so newer evidence has to show that it passes.']
+  if (proof === 'proven') return []
+  return [unproven]
+}
+
 // Why a task cannot count as done yet.
 /** @param {Project} p @param {Entry} task @returns {string[]} */
 export function missingFor(p, task) {
-  const steps = (task.steps ?? []).filter((step) => !step.done).map((step) => `Step "${step.text}" is open.`)
-  const parts = partsOf(p, task).filter((part) => part.status !== 'done')
   const gates = gatesOf(p, task).filter((gate) => stateOf(p, gate, { task }) !== 'passed')
+  const proof = openProof(p, task, time(task.claimed_at))
   return [
-    ...steps,
-    ...parts.map((part) => `Subtask ${part.id} "${nameOf(part)}" is not done.`),
-    ...gates.map(
-      (gate) => `Gate ${gate.id} "${nameOf(gate)}" needs passed evidence${gate.check ? ': ' + gate.check : ''}.`
-    ),
+    ...openParts(p, task),
+    ...gates.map((gate) => `Gate ${gate.id} "${nameOf(gate)}" needs ${wants(gate)}.`),
+    // Evidence for the gates is enough.
+    ...(gates.length && !proof[0]?.includes('failed') ? [] : proof),
   ]
 }
+
+// What a finished task lacks itself. Somebody may have changed the file by hand, or a later check failed. A gate that
+// was added after the task was done does not count.
+/** @param {Project} p @param {Entry} task @returns {string[]} */
+export function flawsOf(p, task) {
+  const { flaws } = treeOf(p)
+  let found = flaws.get(task.id)
+  if (!found) flaws.set(task.id, (found = findFlaws(p, task)))
+  return found
+}
+/** @param {Project} p @param {Entry} task @returns {string[]} */
+function findFlaws(p, task) {
+  const end = time(task.done_at ?? task.updated_at)
+  const gates = gatesOf(p, task).filter(
+    (gate) => !(time(gate.created_at) > end) && stateOf(p, gate, { task }) !== 'passed'
+  )
+  const steps = (task.steps ?? []).filter((step) => !step.done)
+  return [
+    ...openProof(p, task),
+    ...gates.map((gate) => `Gate ${gate.id} "${nameOf(gate)}" needs ${wants(gate)}.`),
+    ...steps.map((step) => `Step "${step.text}" is open.`),
+  ]
+}
+// The same with the other tasks that it rests on, which may be open again.
+/** @param {Project} p @param {Entry} task @returns {string[]} */
+export const doubtsOf = (p, task) => [
+  ...new Set([...flawsOf(p, task), ...openNeeds(p, task), ...openParts(p, task)]),
+]
 
 const weight = { high: 0, normal: 1, low: 2 }
 
@@ -218,9 +238,17 @@ export function problemsOf(p, now = Date.now()) {
         task,
         holder ? nameOf(holder) + ' started it and is not active' : 'In progress without an agent'
       )
-    if (task.status !== 'todo' && proofOf(p, task) === 'failed')
-      note('tasks', task, task.status === 'done' ? 'Done, but a check failed' : 'Its last check failed')
+    if (task.status === 'done') {
+      const [flaw] = doubtsOf(p, task)
+      if (flaw) note('tasks', task, 'Counts as done, but: ' + flaw)
+    } else if (task.status !== 'todo' && proofOf(p, task) === 'failed')
+      note('tasks', task, 'Its last check failed')
   }
+  for (const entry of p.list('proposals'))
+    if (entry.status === 'open') note('proposals', entry, 'Waits for the owner')
+  for (const section of sealed)
+    for (const entry of p.list(/** @type {import('./schema.mjs').Section} */ (section)))
+      if (!isIntact(section, entry)) note(section, entry, 'Changed by hand. The owner has to confirm it')
   for (const entry of p.list('discussions'))
     if (entry.status === 'open') note('discussions', entry, 'Discussed, but not settled')
   for (const phase of p.list('roadmap')) {

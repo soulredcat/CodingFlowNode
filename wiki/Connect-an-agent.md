@@ -32,7 +32,7 @@ With the path of a project file as a second argument, the same client also manag
 
 Press **Revoke** to stop at any time. Access also ends when you open or close a map.
 
-Access continues when the file of the map changes, so an agent can write a new version and then ask about it. The `revision` in each answer shows which version it comes from.
+Access continues when the file of the map changes, so an agent can write a new version and then ask about it. The `revision` in each answer shows which version it comes from. A handle belongs to one version, so answers and pages of two versions never mix. After a change, the agent is told to call `map_status` again.
 
 ## What the agent can ask
 

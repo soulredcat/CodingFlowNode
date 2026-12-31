@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join, matchesGlob } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 
@@ -20,6 +20,22 @@ function check(dir) {
   }
 }
 for (const folder of ['native', 'web', 'desktop', 'tests']) check(folder)
+
+// Whatever the desktop app loads has to be in its package. From the source folder a missing file goes unnoticed.
+const { main, build } = JSON.parse(readFileSync('package.json', 'utf8'))
+const loaded = [main]
+for (const path of loaded) {
+  assert.ok(
+    build.files.some((pattern) => matchesGlob(path, pattern)),
+    path + ' is missing in the package'
+  )
+  const code = readFileSync(path, 'utf8')
+  for (const [, name] of code.matchAll(/(?:require\(|import\(|from )'(\.[^']+)'/g)) {
+    const found = join(dirname(path), name)
+    if (!loaded.includes(found)) loaded.push(found)
+  }
+}
+
 const staged = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean)
 const allowed =
   /^(?:\.gitignore|README\.md|LICENSE|wiki\/[\w-]+\.md|wiki\/images\/[\w-]+\.png|\.github\/workflows\/(?:check|release)\.yml|Cargo\.(?:toml|lock)|rustfmt\.toml|(?:package(?:-lock)?|tsconfig)\.json|(?:vite|playwright)\.config\.ts|native\/Cargo\.toml|native\/(?:src|tests)\/[\w./-]+\.rs|web\/[\w./-]+\.(?:tsx?|css|html)|desktop\/[\w./-]+\.[cm]js|tests\/[\w./-]+\.(?:mjs|ts))$/

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Moon, Sun, CheckCircle2, X, AlertTriangle } from 'lucide-react'
+import { LIMIT } from '../../../desktop/bridge/project/schema.mjs'
 import { nativeSource, type ProjectSource, type Session, type SessionEvent, type Source } from '../../domain/model'
 import { baseOf, canFollow, dropped, follow, isProject, pick, type Handle } from '../../domain/follow'
 import { preview } from '../../domain/preview'
@@ -7,10 +8,9 @@ import Workspace from '../Workspace'
 import { Landing } from './Landing'
 
 const desktop = window.desktop
-const LIMIT = 4 * 1024 * 1024
 
 async function readProject(file: File): Promise<ProjectSource> {
-  if (file.size > LIMIT) throw Error('The project file is larger than 4 MiB.')
+  if (file.size > LIMIT) throw Error(`The project file is larger than ${LIMIT / 1048576} MiB.`)
   return { name: file.name, text: await file.text(), updated: file.lastModified }
 }
 

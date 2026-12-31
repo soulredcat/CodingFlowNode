@@ -12,9 +12,10 @@ import {
 import { basename } from 'node:path'
 import place from './place.cjs'
 import { links } from './rules.mjs'
-import { LIMIT, check, parse, sections } from './schema.mjs'
+import { LIMIT, check, from, load, parse, sections } from './schema.mjs'
+import { sealOf, sealed } from './seal.mjs'
 
-const STALE = 10000
+const STALE = 20000
 const wait = (time) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, time)
 
 // Several agents write to one file. Each change reads the latest version, holds a lock for a few milliseconds and
@@ -35,7 +36,7 @@ export class Store {
 
   source() {
     try {
-      if (statSync(this.path).size > LIMIT) throw Error('The project file is larger than 4 MiB.')
+      if (statSync(this.path).size > LIMIT) throw Error(`The project file is larger than ${LIMIT / 1048576} MiB.`)
       return readFileSync(this.path, 'utf8')
     } catch (error) {
       if (error.code !== 'ENOENT') throw error
@@ -50,7 +51,7 @@ export class Store {
 
   // The same view of data that is still being changed.
   view(data) {
-    return parse(JSON.stringify(data))
+    return from(data)
   }
 
   locked(work) {
@@ -90,14 +91,15 @@ export class Store {
   change(edit) {
     for (;;) {
       const answer = this.locked((owned) => {
-        const source = this.source()
-        const project = parse(source)
-        const data = JSON.parse(source)
+        const data = load(this.source())
+        const project = from(data)
+        // Every version of the file has a number, and every entry keeps the one that changed it last.
+        data.revision = project.revision + 1
         const answer = edit(data, project)
+        from(data)
         const next = JSON.stringify(data, null, 2) + '\n'
         if (Buffer.byteLength(next) > LIMIT)
-          throw Error('The project file would exceed 4 MiB. Remove old entries first.')
-        parse(next)
+          throw Error(`The project file would exceed ${LIMIT / 1048576} MiB. Remove old entries first.`)
         const target = this.target()
         const draft = target + '.' + randomUUID().slice(0, 8) + '.tmp'
         try {
@@ -105,6 +107,8 @@ export class Store {
           writeFileSync(draft, next, { mode, flag: 'wx' })
           if (!owned()) return
           renameSync(draft, target)
+          // Every change has a moment of its own, so the dates always tell what came first.
+          for (const end = Date.now(); Date.now() <= end;) wait(1)
         } finally {
           rmSync(draft, { force: true })
         }
@@ -115,12 +119,23 @@ export class Store {
   }
 }
 
-// IDs are short and say what they stand for: task12, gate3.
-export function nextId(entries, section) {
-  const { one } = sections[section]
-  const used = entries.map(({ id }) => (id.startsWith(one) ? Number(id.slice(one.length)) : 0))
-  return one + (Math.max(0, ...used.filter(Number.isSafeInteger)) + 1)
+const numberIn = (id, one) => {
+  const number = id.startsWith(one) ? Number(id.slice(one.length)) : 0
+  return Number.isSafeInteger(number) ? number : 0
 }
+// Where the entries of a list are, and the highest number among them. Large plans are saved in one go, so this is
+// not worked out again for every entry.
+const indexes = new WeakMap()
+function indexOf(list, section) {
+  let index = indexes.get(list)
+  if (index?.places.size !== list.length) {
+    const { one } = sections[section]
+    const last = list.reduce((last, { id }) => Math.max(last, numberIn(id, one)), 0)
+    indexes.set(list, (index = { places: new Map(list.map((entry) => [entry.id, entry])), last }))
+  }
+  return index
+}
+export const find = (data, section, id) => data[section] && indexOf(data[section], section).places.get(id)
 
 // Add an entry or change some of its fields. A field set to null goes away.
 export function put(data, section, id, fields, by) {
@@ -129,10 +144,14 @@ export function put(data, section, id, fields, by) {
   check(section, { id, ...Object.fromEntries(known) }, true)
   const entries = (data[section] ??= [])
   const now = new Date().toISOString()
-  let entry = id === undefined ? undefined : entries.find((item) => item.id === id)
+  const index = indexOf(entries, section)
+  let entry = id === undefined ? undefined : index.places.get(id)
   const added = !entry
   if (!entry) {
-    entry = { id: id ?? nextId(entries, section), created_at: now }
+    // IDs are short and say what they stand for: task12, gate3.
+    entry = { id: id ?? sections[section].one + (index.last + 1), created_at: now }
+    index.last = Math.max(index.last, numberIn(entry.id, sections[section].one))
+    index.places.set(entry.id, entry)
     entries.push(entry)
   }
   for (const [key, value] of Object.entries(fields))
@@ -141,14 +160,15 @@ export function put(data, section, id, fields, by) {
   if (added && !entry.title && !entry.text) throw Error(`A new ${sections[section].one} needs a title.`)
   if (by) entry.by = by
   entry.updated_at = now
+  entry.revision = data.revision
+  if (sealed.includes(section)) entry.seal = sealOf(section, entry)
   return entry
 }
 
 // Every named entry has to exist, and nothing may lead back to itself.
 export function verify(data, section, entry) {
-  const find = (part, id) => data[part]?.find((item) => item.id === id)
   for (const link of links(section, entry))
-    if (!find(link.section, link.id)) throw Error(`${link.key}: ${link.section} has no "${link.id}".`)
+    if (!find(data, link.section, link.id)) throw Error(`${link.key}: ${link.section} has no "${link.id}".`)
   for (const key of ['parent', 'needs', 'replaces']) {
     const todo = [entry[key] ?? []].flat()
     const seen = new Set()
@@ -157,7 +177,7 @@ export function verify(data, section, entry) {
       if (id === entry.id) throw Error(`${key}: "${id}" would depend on itself.`)
       if (seen.has(id)) continue
       seen.add(id)
-      todo.push(...[find(section, id)?.[key] ?? []].flat())
+      todo.push(...[find(data, section, id)?.[key] ?? []].flat())
     }
   }
 }
@@ -172,4 +192,5 @@ export function remove(data, section, id) {
         if (link.section === section && link.id === id) users.push(`${part} "${entry.id}"`)
   if (users.length) throw Error(`Still used by ${users.slice(0, 5).join(', ')}. Change those first.`)
   data[section].splice(place, 1)
+  indexes.delete(data[section])
 }

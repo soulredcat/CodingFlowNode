@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { sections } from '../../../desktop/bridge/project/schema.mjs'
-import { proofOf, waitsFor } from '../../../desktop/bridge/project/rules.mjs'
+import { proofOf } from '../../../desktop/bridge/project/proof.mjs'
+import { waitsFor } from '../../../desktop/bridge/project/rules.mjs'
 import { treeOf } from '../../../desktop/bridge/project/tree.mjs'
 import type { MapState } from '../../domain/useMap'
 import { keyOf, type Entry, type Project, type Section } from '../../domain/work'
@@ -73,11 +74,12 @@ function Task({ m, project, task }: { m: MapState; project: Project; task: Entry
 }
 
 // Finished things sink, and the newest come first where time matters more than the order of the file.
-const settled = ['done', 'fixed', 'closed', 'replaced', 'dropped', 'settled']
+const settled = ['done', 'fixed', 'closed', 'replaced', 'dropped', 'settled', 'accepted', 'declined']
 const byTime: Section[] = [
   'requests',
   'issues',
   'evidence',
+  'proposals',
   'decisions',
   'discussions',
   'notes',

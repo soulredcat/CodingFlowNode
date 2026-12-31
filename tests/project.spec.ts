@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { proof } from './agent.mjs'
 
 type Fields = Record<string, unknown>
 const parts = ['shop', 'shop/cart.ts', 'app', 'app/screen.ts']
@@ -45,8 +46,8 @@ const plan = {
     },
   ],
   issues: [{ id: 'i1', title: 'Cents get lost', nodes: ['total'] }],
-  gates: [{ id: 'g1', title: 'Tests pass' }],
-  evidence: [{ id: 'e1', title: '12 tests', result: 'passed', gate: 'g1', tasks: ['t1'] }],
+  gates: [{ id: 'g1', title: 'Tests pass', proof: 'reported' }],
+  evidence: [proof({ id: 'e1', title: '12 tests', gate: 'g1', tasks: ['t1'] })],
   rules: [{ id: 'r1', title: 'No floats for money', nodes: ['shop'] }],
   architecture: [
     { id: 'a1', title: 'The shop does not know the app', from: 'shop', to: 'app' },
@@ -272,7 +273,7 @@ for (const [width, height] of [
     await both(page)
     await mode(page, 'Project').click()
     const names = await page.locator('.menu button').allInnerTexts()
-    expect(names).toHaveLength(19)
+    expect(names).toHaveLength(20)
     for (const name of names) {
       await menu(page, name.split('\n')[0]).click()
       const wide = await page.locator('.page').evaluate((e) => e.scrollWidth - e.clientWidth)

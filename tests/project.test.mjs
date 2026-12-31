@@ -50,8 +50,8 @@ test('work waits for what it needs, and done needs evidence for every gate', asy
   const { file, me } = await start(t)
   await me.save('roadmap', { title: 'Cart' })
   await me.save('roadmap', { title: 'Payment' })
-  await me.save('gates', { title: 'Tests pass' })
-  await me.save('gates', { title: 'Load test', applies: 'phase', phase: 'phase1' })
+  await me.save('gates', { title: 'Tests pass', proof: 'reported' })
+  await me.save('gates', { title: 'Load test', applies: 'phase', phase: 'phase1', proof: 'reported' })
   await me.save('tasks', { title: 'Total', phase: 'phase1', steps: [{ text: 'Write' }, { text: 'Test' }] })
   await me.save('tasks', { title: 'Discount', phase: 'phase1', needs: ['task1'] })
   await me.save('tasks', { title: 'Pay', phase: 'phase2' })
@@ -202,9 +202,9 @@ test('the path of a map leads to its project file', async (t) => {
 
 test('a file that is too large stays as it is', async (t) => {
   const { file, me } = await start(t)
-  const large = JSON.stringify({ version: 1, project: 'Shop', notes: 'x'.repeat(4 * 1024 * 1024) })
+  const large = JSON.stringify({ version: 1, project: 'Shop', notes: 'x'.repeat(64 * 1024 * 1024) })
   writeFileSync(file, large)
-  await assert.rejects(me.save('tasks', { title: 'One' }), /4 MiB/)
+  await assert.rejects(me.save('tasks', { title: 'One' }), /64 MiB/)
   assert.equal(readFileSync(file, 'utf8').length, large.length)
 })
 

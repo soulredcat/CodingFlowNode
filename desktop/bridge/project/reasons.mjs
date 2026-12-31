@@ -1,4 +1,5 @@
-import { gatesAfter, heldBy, missingFor, partsOf, phaseState, stateOf, waitsFor } from './rules.mjs'
+import { stateOf, wants } from './proof.mjs'
+import { gatesAfter, heldBy, missingFor, partsOf, phaseState, unproven, waitsFor } from './rules.mjs'
 import { nameOf } from './schema.mjs'
 import { tasksOf, treeOf } from './tree.mjs'
 /** @typedef {import('./schema.mjs').Project} Project @typedef {import('./schema.mjs').Entry} Entry */
@@ -41,8 +42,13 @@ function taskReasons(p, task) {
       `${parts.length} of ${count(partsOf(p, task).length, 'subtask')} ${parts.length === 1 ? 'is' : 'are'} open.`
     )
   if (task.status === 'todo') found.push(...waitsFor(p, task))
-  // Before the work begins, everything is missing.
-  else found.push(...missingFor(p, task).filter((text) => !many || !text.startsWith('Subtask ')))
+  // Before the work begins, everything is missing. While it is blocked, there is nothing to show yet.
+  else
+    found.push(
+      ...missingFor(p, task)
+        .filter((text) => !many || !text.startsWith('Subtask '))
+        .filter((text) => text !== unproven || task.status !== 'blocked')
+    )
   if (task.status === 'doing' && !found.length) found.push('Everything is there, but nobody reported it as done.')
   if (task.status === 'review') found.push('It waits for a review.')
   return found.length ? found : ['Nobody has started it.']
@@ -75,7 +81,7 @@ function phaseReasons(p, phase) {
   if (phaseState(p, phase.id) === 'gate')
     for (const gate of gatesAfter(p, phase.id))
       if (stateOf(p, gate, { phase: phase.id }) !== 'passed')
-        found.push(`Gate ${named(gate)} needs passed evidence${gate.check ? ': ' + gate.check : ''}.`)
+        found.push(`Gate ${named(gate)} needs ${wants(gate)}.`)
   return found
 }
 

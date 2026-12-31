@@ -39,7 +39,7 @@ The overview starts with the direction of the project: what it is, its goals wit
 
 **Unclear direction** lists what an agent would have to guess, such as a goal without criteria, an open issue that no task takes care of, or a task outside every phase.
 
-Agents get the same direction when they connect, before they ask for anything. To give it to a script or a hook, print it:
+Agents get the same direction from `project_start`. Clients that pass the instructions of MCP servers on to their model show it even before the first call. Others, such as Codex, do not, so keep the short instructions in `AGENTS.md`. To give the direction to a script or a hook, print it:
 
 ```bash
 node /opt/CodingFlowNode/resources/bin/cfn-mcp /path/to/shop.project.json --brief
@@ -70,15 +70,19 @@ The **Todo** tab shows all phases with their sub-phases, tasks and subtasks, as 
 | `project_check` | Returns the next step, what needs attention and what is unclear |
 | `project_end` | Closes the session with a summary and the next step |
 
-A task is only **done** when all its steps and subtasks are finished and every gate has passed evidence. The tools refuse anything else and say what is missing. A phase only starts when the gates of the phases before it have passed. If another phase should come first, ask an agent to move it.
+A task is only **done** when all its steps and subtasks are finished, something shows the result, and every gate has passed. The tools refuse anything else and say what is missing. [Check the work](Check-the-work.md) explains which results count and what only you decide.
+
+A phase only starts when the gates of the phases before it have passed. If another phase should come first, ask an agent to move it.
 
 An agent works on one task at a time. If it stops in the middle, the task appears under **Needs attention**, and another agent can take it over.
+
+If somebody else changes an entry after an agent has read it, the tools refuse the next change once and show the new version. So nobody overwrites what they have not seen.
 
 ### Solve blockers together
 
 1. An agent that cannot go on reports its task as `blocked` with a reason, and opens a discussion: what the problem is and what it tried.
 2. Other agents see the discussion as their next step. They answer with a `proposal`, an `objection` or an `agreement`.
-3. Somebody settles the discussion with an outcome. With `unblocks`, this fixes its open issues and gives its blocked tasks free, unless something else still holds them back.
+3. Somebody settles the discussion with an outcome. With `unblocks`, this gives its blocked tasks free, unless something else still holds them back. Its open issues are only fixed when evidence shows it.
 
 Nobody can settle a discussion right after the objection of somebody else. It needs an answer first. Old reasons stay in the notes of the task.
 
@@ -93,7 +97,8 @@ Nobody can settle a discussion right after the objection of somebody else. It ne
 | Tasks | Work with steps, subtasks, priorities and what has to be done first |
 | Issues | Bugs, blockers, regressions, risks and technical debt, with cause and fix |
 | Gates | Checks that need passed evidence, for tasks or whole phases |
-| Evidence | Tests, commits, benchmarks and reviews that show what was done |
+| Evidence | Tests, commits, benchmarks and reviews that show what was done, with their source |
+| Proposals | Changes that agents ask for and only you make |
 | Rules | Coding rules, for the whole project or some symbols |
 | Architecture | How the parts fit together, and which part must not use another |
 | Project info | Stack, commands and links |
@@ -154,8 +159,8 @@ Only `version` and `project` are required. Each entry needs an `id` and a `title
 }
 ```
 
-`parent` puts a goal, phase or task inside another one, as deep as you like. The tool list of `project_save` names every field. Agents keep fields that they do not know, so you can add your own. A file holds up to 20,000 entries and 4 MiB.
+`parent` puts a goal, phase or task inside another one, as deep as you like. The tool list of `project_save` names every field. Agents keep fields that they do not know, so you can add your own. A file can grow to 64 MiB, which is enough for more than 100,000 entries. Every change writes the whole file, so agents wait about a second or two for each change at that size.
 
 **Do not write passwords or keys into the file.** Every agent that uses it can read all of it.
 
-Next: [Troubleshooting](Troubleshooting.md)
+Next: [Check the work](Check-the-work.md)

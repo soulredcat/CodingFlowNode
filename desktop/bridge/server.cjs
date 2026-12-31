@@ -3,19 +3,12 @@ const { join } = require('node:path')
 const { mkdirSync, lstatSync } = require('node:fs')
 const { homedir } = require('node:os')
 const { randomUUID } = require('node:crypto')
-const { LIMIT, ROOM, Refusal, reasonFor, shape } = require('./reply.cjs')
+const { answer } = require('./answer.cjs')
+const { LIMIT, Refusal, reasonFor } = require('./reply.cjs')
 
 const PERIOD = 15 * 60 * 1000
 const BUDGET = 1024 * 1024
 const CALLS = 240
-const operations = {
-  search_symbols: 'search',
-  symbol_detail: 'detail',
-  neighbors: 'neighbors',
-  trace_path: 'trace',
-  impact: 'impact',
-}
-
 function endpoint() {
   const dir = join(homedir(), '.local', 'run', 'codingflownode')
   mkdirSync(dir, { recursive: true, mode: 0o700 })
@@ -35,12 +28,12 @@ async function share(map, window, expire) {
     period = Date.now()
   const server = createServer((socket) => {
     if (revoked || clients.size >= 2) return socket.destroy()
-    const handle = randomUUID()
+    const id = randomUUID()
     clients.add(socket)
     socket.setEncoding('utf8')
     socket.on('error', () => socket.destroy())
     socket.on('close', () => {
-      map.cancel(handle)
+      map.cancel(id)
       clients.delete(socket)
     })
     let busy = false,
@@ -53,9 +46,8 @@ async function share(map, window, expire) {
       if (buffer.length > 16384 || busy) return socket.destroy()
       if (!buffer.includes('\n')) return
       busy = true
-      let reply
       try {
-        const { name, args } = JSON.parse(buffer)
+        const question = JSON.parse(buffer)
         buffer = ''
         if (!approved) {
           const ask = await dialog.showMessageBox(window, {
@@ -63,7 +55,7 @@ async function share(map, window, expire) {
             message: 'Approve this local MCP client?',
             detail:
               'Match code ' +
-              handle.slice(0, 8) +
+              id.slice(0, 8) +
               ' only when you started the local client. Access is read-only and restricted to the active map.',
             buttons: ['Reject', 'Approve'],
             defaultId: 0,
@@ -84,24 +76,8 @@ async function share(map, window, expire) {
           period = Date.now()
           remaining = BUDGET
         }
-        const meta = map.meta
-        const base = { handle, revision: meta.revision, coverage: meta.coverage }
-        const flow = flowOf(meta.kinds)
-        const kinds = flow.length ? flow : ['calls']
-        if (name === 'map_status') reply = base
-        else {
-          if (args.handle !== handle)
-            throw new Refusal('This handle is not valid here. Call map_status for a new one.')
-          if (!Object.hasOwn(operations, name)) throw new Refusal('Unknown tool.')
-          const op = operations[name]
-          const { text = '', id = '', direction = 'in', depth = 0, target = '', after = '', exact = false } = args
-          const query = { op, text, id, direction, depth, target, exact, planned: false, kinds, room: ROOM }
-          // A route is read at once and then divided.
-          if (op !== 'trace') query.after = after
-          const result = await map.query(query, handle)
-          if (revoked || socket.destroyed || map.closed) return
-          reply = { ...base, ...shape(name, result, after) }
-        }
+        const reply = await answer(map, id, question, flowOf)
+        if (revoked || socket.destroyed || map.closed) return
         const payload = JSON.stringify(reply)
         const bytes = Buffer.byteLength(payload)
         if (bytes > LIMIT) throw Error('Response exceeds limit')
@@ -116,7 +92,7 @@ async function share(map, window, expire) {
         busy = false
       }
     })
-    socket.write(JSON.stringify({ code: handle.slice(0, 8) }) + '\n')
+    socket.write(JSON.stringify({ code: id.slice(0, 8) }) + '\n')
   })
   await new Promise((ok, fail) => {
     server.once('error', fail)

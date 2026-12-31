@@ -49,7 +49,8 @@ function outline(entries) {
 /**
  * @typedef {{
  *   phases: Outline, tasks: Outline, phaseOf: Map<string, string>, tasksIn: Map<string, Entry[]>,
- *   evidence: Map<string, Entry[]>, states: Map<string, 'planned' | 'active' | 'gate' | 'done'>, closed?: Closed[]
+ *   evidence: Map<string, Entry[]>, results: Map<string, Entry[]>, states: Map<string, 'planned' | 'active' | 'gate' | 'done'>, flaws: Map<string, string[]>,
+ *   closed?: Closed[]
  * }} Tree
  * @typedef {{ place: number, phase: Entry, gate: Entry }} Closed
  */
@@ -69,16 +70,24 @@ export function treeOf(p) {
     const phase = task.phase ?? phaseOf.get(tasks.places.get(task.id)?.parent?.id ?? '')
     if (phase && phases.places.has(phase)) phaseOf.set(task.id, phase)
   }
-  /** @type {Map<string, Entry[]>} */
-  const evidence = new Map()
-  for (const entry of p.list('evidence'))
-    for (const id of entry.tasks ?? []) {
-      const known = evidence.get(id)
-      if (known) known.push(entry)
-      else evidence.set(id, [entry])
-    }
+  // Evidence by task, and by the phase that it is about.
+  /** @type {Map<string, Entry[]>[]} */
+  const [evidence, results] = [new Map(), new Map()]
+  /** @param {Map<string, Entry[]>} places @param {string} id @param {Entry} entry */
+  const add = (places, id, entry) => {
+    const known = places.get(id)
+    if (known) known.push(entry)
+    else places.set(id, [entry])
+  }
+  for (const entry of p.list('evidence')) {
+    for (const id of entry.tasks ?? []) add(evidence, id, entry)
+    if (entry.phase) add(results, entry.phase, entry)
+  }
   const tasksIn = Map.groupBy(tasks.order, (task) => phaseOf.get(task.id) ?? '')
-  trees.set(p, (tree = { phases, tasks, phaseOf, tasksIn, evidence, states: new Map() }))
+  trees.set(
+    p,
+    (tree = { phases, tasks, phaseOf, tasksIn, evidence, results, states: new Map(), flaws: new Map() })
+  )
   return tree
 }
 

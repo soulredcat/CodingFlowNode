@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from '../desktop/bridge/project/schema.mjs'
 import { currentPhase, directive, gapsOf, nextStep } from '../desktop/bridge/project/direction.mjs'
-import { agent, folder } from './agent.mjs'
+import { agent, folder, proof } from './agent.mjs'
 
 const project = (parts) => parse(JSON.stringify({ version: 1, project: 'Shop', ...parts }))
 const ids = (entries) => entries.map(({ id }) => id)
@@ -56,7 +56,8 @@ test('the next step and the gaps leave nothing to guess', () => {
   })
   assert.equal(currentPhase(later).id, 'b')
   assert.match(nextStep(later), /^Claim u/)
-  const done = project({ ...base, gates: [], tasks: [{ id: 't', title: 'Pay', phase: 'a', status: 'done' }] })
+  const tasks = [{ id: 't', title: 'Pay', phase: 'a', status: 'done' }]
+  const done = project({ ...base, gates: [], tasks, evidence: [proof({ id: 'e', tasks: ['t'] })] })
   assert.match(nextStep(done), /still needs "Sold"/)
   assert.deepEqual(
     gapsOf(done).map(({ section }) => section),
@@ -79,7 +80,8 @@ test('a gate cannot be passed by, and becomes the next step before leftovers', a
       { id: 'y', title: 'Y', phase: 'b' },
       { id: 'z', title: 'Z', phase: 'b', status: 'blocked', reason: 'Too early' },
     ],
-    gates: [{ id: 'h', title: 'Quick', applies: 'phase', phase: 'a', check: 'npm run bench' }],
+    gates: [{ id: 'h', title: 'Quick', applies: 'phase', phase: 'a', check: 'npm run bench', proof: 'reported' }],
+    evidence: [proof({ id: 'e', tasks: ['x'] })],
   }
   writeFileSync(file, JSON.stringify({ version: 1, project: 'Shop', ...plan }))
   const me = await agent(t, file, 'me')
@@ -89,7 +91,7 @@ test('a gate cannot be passed by, and becomes the next step before leftovers', a
   await me.call('task_report', { id: 'z', status: 'todo', reason: 'It comes later.' })
   await me.save('evidence', { title: 'Slow', kind: 'benchmark', result: 'failed', gate: 'h', phase: 'a' })
   const check = await me.call('project_check')
-  assert.match(check.next, /^Get h "Quick" of a "A" to pass: npm run bench\./)
+  assert.match(check.next, /^Get h "Quick" of a "A" to pass\. It needs passed evidence: npm run bench\./)
   assert.deepEqual(check.attention, [{ section: 'roadmap', id: 'a', text: 'Its last check failed: Quick' }])
   const fast = await me.save('evidence', {
     title: 'Fast',
@@ -99,10 +101,11 @@ test('a gate cannot be passed by, and becomes the next step before leftovers', a
     phase: 'a',
   })
   assert.match(fast.next, /^Claim y "Y"/)
-  const { next, task } = await me.call('task_report', { id: 'y', status: 'done' })
+  const evidence = [{ title: 'It works', result: 'passed' }]
+  const { next, task } = await me.call('task_report', { id: 'y', status: 'done', evidence })
   assert.equal(task.agent, 'me')
   assert.match(next, /^Claim z "Z" for phase "B"/)
-  await me.call('task_report', { id: 'z', status: 'done' })
+  await me.call('task_report', { id: 'z', status: 'done', evidence })
   // Leftovers come last. A phase without tasks still has to be planned.
   assert.match((await me.call('project_check')).next, /^Claim later "Later"/)
 })
@@ -150,6 +153,7 @@ test('an issue whose tasks are done asks for its fix', () => {
       { id: 'y', title: 'Y', status },
     ],
     issues: [{ id: 'i', title: 'Lost cents', tasks: ['x', 'y'] }],
+    evidence: [proof({ id: 'e', tasks: ['x', 'y'] })],
   })
   const [open, done] = [project(parts('todo')), project(parts('done'))]
   assert.match(nextStep(open), /^Claim y/)

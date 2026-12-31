@@ -12,7 +12,7 @@ import { Setup } from './Setup'
 
 const groups: [string, Section[]][] = [
   ['Plan', ['goals', 'limits', 'requests', 'roadmap', 'tasks', 'issues']],
-  ['Quality', ['gates', 'evidence', 'rules', 'architecture']],
+  ['Quality', ['gates', 'evidence', 'rules', 'architecture', 'proposals']],
   ['Knowledge', ['info', 'nodes', 'decisions', 'discussions', 'notes', 'memory']],
   ['Team', ['agents', 'sessions']],
 ]

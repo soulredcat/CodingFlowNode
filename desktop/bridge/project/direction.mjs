@@ -1,14 +1,16 @@
 import {
   gatesAfter,
+  gatesOf,
   partsOf,
   progressOf,
   problemsOf,
   readyTasks,
   phaseState,
-  stateOf,
   waitsFor,
   missingFor,
+  flawsOf,
 } from './rules.mjs'
+import { proofFor, stateOf, wants } from './proof.mjs'
 import { lastWord, openAbout } from './reasons.mjs'
 import { nameOf } from './schema.mjs'
 import { goalOf, inside, tasksOf, treeOf } from './tree.mjs'
@@ -136,12 +138,25 @@ export function gapsOf(p) {
   }
   if (goals.length && !p.list('limits').length) note('limits', 'Nothing says what the project will not do')
   if (tasks.length && !p.list('gates').length) note('gates', 'No gate says which checks have to pass')
+  for (const gate of p.list('gates'))
+    if (proofFor(gate) === 'reported') note('gates', 'Believes what agents say about their own work', gate)
   return found
 }
 
 const writer = (p, entry) => {
   const agent = p.get('agents', lastWord(entry))
   return agent ? nameOf(agent) : 'Somebody'
+}
+
+const [byOther, byOwner] = ['somebody else can confirm it', 'the owner can confirm it']
+// Who has to look at a task when its own agent can do nothing more for it.
+/** @param {Project} p @param {Entry} task @param {string[]} missing */
+function judgedBy(p, task, missing) {
+  const gates = gatesOf(p, task).filter((gate) => stateOf(p, gate, { task }) !== 'passed')
+  if (!gates.length || gates.length < missing.length) return ''
+  const asked = gates.map(proofFor)
+  if (!asked.every((proof) => proof === 'other' || proof === 'owner')) return ''
+  return asked.includes('owner') ? byOwner : byOther
 }
 
 // The one thing to do next, in words that leave no choice open.
@@ -158,14 +173,11 @@ export function nextStep(p, me) {
     return `Read discussion ${named(answer)}. ${writer(p, answer)} wrote last. Answer with discuss, or settle it with an outcome.`
   if (mine) {
     const missing = missingFor(p, mine)
+    const judge = judgedBy(p, mine, missing)
+    if (judge)
+      return `Report ${named(mine)} with status review and go on with other work, because only ${judge}: ${missing[0]}`
     return `Continue ${named(mine)}. ${missing.length ? 'Before it is done: ' + missing.slice(0, 3).join(' ') : 'Nothing is missing any more, so report it as done.'}`
   }
-  const urgent = (task) =>
-    Number(
-      p
-        .list('issues')
-        .some(({ status, kind, tasks }) => status === 'open' && kind === 'blocker' && tasks?.includes(task.id))
-    )
   if (!p.list('goals').length)
     return 'Write down what the owner wants before you start: save their words as a request, then goals with criteria, limits, phases and tasks. One call of project_save can hold all of them.'
   const solved = p.list('issues').find((issue) => handled(p, issue))
@@ -192,10 +204,25 @@ export function nextStep(p, me) {
   const [blocker] = p.list('issues').filter((issue) => issue.status === 'open' && issue.kind === 'blocker')
   if (blocker && !tasks.some((task) => blocker.tasks?.includes(task.id) && task.status !== 'done'))
     return `Clear the blocker ${named(blocker)} first. Add a task for it and claim it.`
-  const [ready] = readyTasks(p).sort((a, b) => urgent(b) - urgent(a))
+  // Work that only waits for a second pair of eyes is almost done.
+  const review = tasks.find(
+    (task) =>
+      me && task.status === 'review' && task.agent !== me && judgedBy(p, task, missingFor(p, task)) === byOther
+  )
+  if (review)
+    return `Review ${named(review)}, because its own agent cannot confirm it: ${missingFor(p, review)[0]} Check the result yourself, then save what you found as evidence with task_report, and set it to done if it is right.`
+  const flawed = tasks.find((task) => task.status === 'done' && flawsOf(p, task).length)
+  if (flawed)
+    return `Look at ${named(flawed)}. It counts as done, but: ${flawsOf(p, flawed)[0]} Show it with task_report, or reopen it with task_claim and take_over.`
+  // What removes a blocker comes first.
+  const urgent = new Set(
+    p.list('issues').flatMap((issue) => (issue.status === 'open' && issue.kind === 'blocker' && issue.tasks) || [])
+  )
+  const able = readyTasks(p)
+  const ready = able.find(({ id }) => urgent.has(id)) ?? able[0]
   const due = dueGate(p)
   if (due && (!ready || ready.priority === 'low'))
-    return `Get ${named(due.gate)} of ${named(due.phase)} to pass${due.gate.check ? ': ' + due.gate.check : ''}. Save the result as evidence with this gate and phase.`
+    return `Get ${named(due.gate)} of ${named(due.phase)} to pass. It needs ${wants(due.gate)}. The phase is --phase ${due.phase.id}.`
   if (ready) {
     const phase = p.get('roadmap', treeOf(p).phaseOf.get(ready.id))
     const goal = p.get('goals', goalOf(p, phase?.id))
@@ -204,6 +231,12 @@ export function nextStep(p, me) {
       .join(' and ')
     return `Claim ${named(ready)}${why ? ' for ' + why : ''}.`
   }
+  const judged = tasks.find(
+    (task) => task.status === 'review' && judgedBy(p, task, missingFor(p, task)) === byOwner
+  )
+  const [asked] = p.list('proposals').filter((entry) => entry.status === 'open')
+  if (judged || asked)
+    return `Nothing can start before the owner has decided about ${named(judged ?? asked)}. Ask them to run cfn-mcp with --review in a terminal.`
   const waiting = tasks.filter((task) => task.status === 'todo')
   const active = tasks.filter((task) => ['doing', 'review', 'blocked'].includes(task.status ?? ''))
   if (waiting.length || active.length) {
@@ -233,6 +266,7 @@ export function directive(p, me) {
   }
   const { total, done } = progressOf(p)
   const phase = currentPhase(p)
+  const problems = problemsOf(p).length
   const open = (section) => p.list(section).filter((entry) => entry.status === 'open')
   add('Project', [p.name + (p.summary ? '. ' + p.summary.split('\n')[0] : '')])
   add(
@@ -252,7 +286,7 @@ export function directive(p, me) {
   add('Now', [
     phase && nameOf(phase),
     total > 0 && `${done} of ${total} tasks done`,
-    problemsOf(p).length > 0 && problemsOf(p).length + ' problems need attention',
+    problems > 0 && problems + ' problems need attention',
   ])
   while (lines.join('\n').length > room) lines.splice(-2, 1)
   return [...lines, 'Next: ' + nextStep(p, me)].join('\n')

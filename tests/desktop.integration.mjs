@@ -151,18 +151,25 @@ test('desktop opens JSON and follows files that change', { timeout: 60000 }, asy
     await page.getByTitle('Share with an agent').click()
     await page.getByTitle('Revoke agent access').waitFor()
     client = agent(env)
-    const first = (await client.ask('map_status', {})).structuredContent
+    const status = async () => (await client.ask('map_status', {})).structuredContent
+    let first = await status()
 
     // The agent writes a new version, sees it at once and keeps its access.
     replace(live, project('price()', 'save()'))
     await page.locator('.card[data-fresh]').filter({ hasText: 'save()' }).waitFor()
     assert.equal(await page.getByTitle('Forward').isEnabled(), true)
+    // The last handle belongs to the version before, so nothing of the two gets mixed.
+    const stale = await client.ask('search_symbols', { handle: first.handle, text: 'save' })
+    assert.ok(stale.isError)
+    assert.match(stale.content[0].text, /The map changed since then.*Call map_status/)
+    const { revision } = first
+    first = await status()
     const found = await client.ask('search_symbols', { handle: first.handle, text: 'save' })
     assert.deepEqual(
       found.structuredContent.nodes.map((n) => n.id),
       ['save()']
     )
-    assert.notEqual(found.structuredContent.revision, first.revision)
+    assert.notEqual(found.structuredContent.revision, revision)
 
     // More callers than one reply can hold arrive in pages.
     const callers = Array.from({ length: 900 }, (_, i) => 'src/some/longer/path/to/module.rs::caller' + i + '()')
@@ -178,6 +185,7 @@ test('desktop opens JSON and follows files that change', { timeout: 60000 }, asy
     )
     replace(live, JSON.stringify(large))
     await page.locator('footer').filter({ hasText: '903 symbols' }).waitFor()
+    first = await status()
     const affected = []
     let more = ''
     do {
@@ -198,6 +206,7 @@ test('desktop opens JSON and follows files that change', { timeout: 60000 }, asy
     chain.edges.push(...long.slice(1).map((to) => ({ from: 'main()', to, type: 'imports', evidence: 'exact' })))
     replace(live, JSON.stringify(chain))
     await page.locator('footer').filter({ hasText: '161 symbols' }).waitFor()
+    first = await status()
     const collect = async (tool, args, list) => {
       const [found, pages] = [[], []]
       for (let after = ''; !pages.length || after;) {

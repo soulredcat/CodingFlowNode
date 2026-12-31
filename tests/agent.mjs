@@ -3,11 +3,18 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { sealOf } from '../desktop/bridge/project/seal.mjs'
 
 export const folder = (t) => {
   const path = mkdtempSync(join(tmpdir(), 'cfn-project-'))
   t.after(() => rmSync(path, { force: true, recursive: true }))
   return path
+}
+
+// Evidence as the tools write it.
+export const proof = (fields) => {
+  const entry = { title: 'Ok', result: 'passed', by: 'me', ...fields }
+  return { ...entry, seal: sealOf('evidence', entry) }
 }
 
 // A coding agent that uses the MCP tools of a project file.

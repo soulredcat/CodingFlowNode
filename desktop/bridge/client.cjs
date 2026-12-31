@@ -3,6 +3,10 @@
 // file it also manages the goals, tasks and notes of that project, for which the app does not have to run.
 //   cfn-mcp [path] [--as name]
 //   cfn-mcp <path> --brief      print the direction of the project and stop, for hooks and scripts
+//   cfn-mcp <path> --check <gate> --task <id> | --phase <id>
+//                               run the command of a gate in this folder and save how it ended
+//   cfn-mcp <path> --review     let the owner decide about proposals and gates, in a terminal
+const { accessSync, constants } = require('node:fs')
 const { connect } = require('node:net')
 const { homedir } = require('node:os')
 const { join } = require('node:path')
@@ -12,8 +16,10 @@ const serverInfo = { name: 'codingflownode', version: '0.1.0' }
 const capabilities = { tools: {} }
 const versions = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const args = process.argv.slice(2)
-const as = args.includes('--as') ? args.splice(args.indexOf('--as'), 2)[1] : undefined
-const brief = args.includes('--brief') && !!args.splice(args.indexOf('--brief'), 1)
+const option = (name) => (args.includes(name) ? (args.splice(args.indexOf(name), 2)[1] ?? '') : undefined)
+const flag = (name) => args.includes(name) && !!args.splice(args.indexOf(name), 1)
+const [as, gate, task, phase] = ['--as', '--check', '--task', '--phase'].map(option)
+const [brief, review] = ['--brief', '--review'].map(flag)
 const string = { type: 'string' }
 const fields = {
   handle: string,
@@ -40,7 +46,10 @@ function tool(name, description, required = [], optional = []) {
   }
 }
 const mapTools = [
-  tool('map_status', 'Get the approved read-only revision, coverage and handle. Start here.'),
+  tool(
+    'map_status',
+    'Get the approved read-only revision, coverage and handle. Start here. A handle belongs to one version of the map, so all answers with it fit together. When the map changes, you are told to call this again.'
+  ),
   tool(
     'search_symbols',
     'Find current symbols by name, path, ID or tag. Pass more as after.',
@@ -66,12 +75,24 @@ let socket, resolveReply, rejectReply, handle
 let name = as || 'Agent'
 let project
 
+function isProgram(path) {
+  try {
+    accessSync(path, constants.X_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
 async function projectTools() {
   if (!args[0]) return
   if (!project) {
     const { open } = await import('./project/tools.mjs')
     const { tools } = await import('./project/spec.mjs')
-    project = { ...open(args[0], name, readMap), tools }
+    // How an agent starts this program from its own shell.
+    const own = [...(isProgram(process.argv[1]) ? [] : ['node']), process.argv[1]]
+    const command = [...own, args[0]].map((part) => (/^[\w./-]+$/.test(part) ? part : JSON.stringify(part)))
+    project = { ...open(args[0], name, (ids) => readMap(ids).catch(() => ({})), command.join(' ')), tools }
   }
   return project
 }
@@ -88,20 +109,31 @@ async function direction() {
 
 // The links around some symbols, once the user has approved access to the open map.
 async function readMap(ids) {
-  const found = {}
-  for (const id of ids.slice(0, 5)) {
-    if (!socket || !handle) break
-    const [near, all] = [
-      await request('neighbors', { handle, id, direction: 'in' }),
-      await request('impact', { handle, id }),
-    ]
-    if (near.error || all.error) continue
-    found[id] = {
-      callers: near.edges.slice(0, 15).map((edge) => edge.from),
-      potential_impact: all.reach.total,
+  // Everything has to come from one version of the map. If it changes meanwhile, the second try reads the new one.
+  for (let tries = 0; tries < 2 && socket && handle; tries++) {
+    const status = await request('map_status', {})
+    if (status.error) break
+    handle = status.handle
+    const found = {}
+    let whole = true
+    for (const id of ids.slice(0, 5)) {
+      const [near, all] = [
+        await request('neighbors', { handle, id, direction: 'in' }),
+        await request('impact', { handle, id }),
+      ]
+      if ([near, all].some(({ error = '' }) => error.startsWith('The map changed'))) {
+        whole = false
+        break
+      }
+      if (near.error || all.error) continue
+      found[id] = {
+        callers: near.edges.slice(0, 15).map((edge) => edge.from),
+        potential_impact: all.reach.total,
+      }
     }
+    if (whole) return found
   }
-  return found
+  return {}
 }
 
 // What is wrong with the arguments of a tool. The model can correct them itself when it learns about it.
@@ -197,6 +229,12 @@ function leave() {
 }
 async function main() {
   if (brief) return console.log(await direction())
+  if (review || gate !== undefined) {
+    if (!args[0]) throw Error('Name the map or the project file first.')
+    if (review) return (await import('./project/review.mjs')).reviewHere(args[0])
+    process.exitCode = await (await import('./project/check.mjs')).checkGate(args[0], gate, { task, phase, as })
+    return
+  }
   for await (const line of createInterface({ input: process.stdin })) {
     let id = null
     try {
@@ -219,4 +257,7 @@ for (const signal of ['SIGTERM', 'SIGINT'])
     leave()
     process.exit()
   })
-void main()
+main().catch((error) => {
+  console.error(error.message)
+  process.exitCode = 1
+})

@@ -1,18 +1,14 @@
 import { Check, Square, SquareCheck, X } from 'lucide-react'
 import { sections } from '../../../desktop/bridge/project/schema.mjs'
-import {
-  gatesAfter,
-  gatesOf,
-  proofOf,
-  phaseProgress,
-  stateOf as gateState,
-} from '../../../desktop/bridge/project/rules.mjs'
+import { gatesAfter, gatesOf, phaseProgress } from '../../../desktop/bridge/project/rules.mjs'
+import { stateOf as gateState } from '../../../desktop/bridge/project/proof.mjs'
 import { openAbout, reasonsFor } from '../../../desktop/bridge/project/reasons.mjs'
 import { proof } from '../../domain/model'
 import type { MapState } from '../../domain/useMap'
 import { ago, keyOf, namedBy, parts, splitKey, type Entry, type Project, type Section } from '../../domain/work'
 import { Named } from './Direction'
 import { Thread } from './Thread'
+import { EvidenceSource, GateProof, isOwner, Proposal, TaskProof, Unsealed } from './Trust'
 import { Bar, Chip, EntryLink, icons, nameOf, NodeLink, stateOf, titles } from './bits'
 
 type Props = { m: MapState; project: Project; now: number }
@@ -128,6 +124,10 @@ function Whole({ m, project, section, entry, now }: Props & { section: Section; 
         </div>
         {entry.title && entry.text && <p className="prose">{entry.text}</p>}
       </div>
+      <Unsealed section={section} entry={entry} />
+      {section === 'evidence' && <EvidenceSource project={project} entry={entry} />}
+      {section === 'gates' && <GateProof entry={entry} />}
+      {section === 'proposals' && <Proposal m={m} project={project} entry={entry} now={now} />}
       {section === 'nodes' && <NodeLink m={m} id={entry.id} />}
       {section === 'tasks' && <TaskState m={m} project={project} task={entry} now={now} />}
       {section === 'roadmap' && <PhaseState m={m} project={project} phase={entry} now={now} />}
@@ -198,7 +198,10 @@ function Whole({ m, project, section, entry, now }: Props & { section: Section; 
         </Block>
       ))}
       <p className="stamp">
-        {[by && nameOf(by), entry.updated_at && 'updated ' + ago(entry.updated_at, now)]
+        {[
+          by ? nameOf(by) : isOwner(entry.by) && 'Owner',
+          entry.updated_at && 'updated ' + ago(entry.updated_at, now),
+        ]
           .filter(Boolean)
           .join(' · ')}
       </p>
@@ -208,19 +211,10 @@ function Whole({ m, project, section, entry, now }: Props & { section: Section; 
 
 function TaskState({ m, project, task, now }: Props & { task: Entry }) {
   const gates = gatesOf(project, task)
-  const proven = task.status === 'done' && proofOf(project, task)
   return (
     <>
       <Open m={m} project={project} section="tasks" entry={task} now={now} />
-      {proven && (
-        <p className="verdict" data-tone={proven === 'proven' ? 'mint' : proven === 'failed' ? 'rose' : 'amber'}>
-          {proven === 'proven'
-            ? 'Done, with passed evidence.'
-            : proven === 'failed'
-              ? 'Reported as done, but a check failed afterwards.'
-              : 'Reported as done, without evidence.'}
-        </p>
-      )}
+      <TaskProof m={m} project={project} entry={task} now={now} />
       {gates.length > 0 && (
         <Block title="Gates" count={gates.length}>
           {gates.map((gate) => (

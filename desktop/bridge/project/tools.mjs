@@ -8,20 +8,21 @@ import {
   presenceOf,
   problemsOf,
   readyTasks,
-  stateOf,
   symbolsOf,
   waitsFor,
 } from './rules.mjs'
 import { discuss, settleReason } from './discuss.mjs'
+import { finish, guardGates, guardRemoval, plain } from './guard.mjs'
+import { stateOf } from './proof.mjs'
 import { openAbout } from './reasons.mjs'
-import { finish, save } from './save.mjs'
+import { save } from './save.mjs'
 import { nameOf, sections } from './schema.mjs'
 import { Store, put, remove, verify } from './store.mjs'
 import { treeOf } from './tree.mjs'
 
 const MOST = 500
 
-export function open(path, name, readMap) {
+export function open(path, name, readMap, command = 'cfn-mcp') {
   const store = new Store(path)
   const me = new Agent(store, name)
 
@@ -42,26 +43,43 @@ export function open(path, name, readMap) {
     if (reasons.length) throw Error('This task cannot start yet. ' + reasons.join(' '))
   }
   const view = (data) => store.view(data)
+  // Every answer names the version of the file that it comes from.
+  let revision = 0
+  const read = () => {
+    const project = store.read()
+    revision = project.revision
+    return project
+  }
+  const change = (edit) =>
+    me.change((data, project) => {
+      revision = data.revision
+      return edit(data, project)
+    })
   const about = async (project, task, nodes = []) =>
-    context(project, { task, nodes }, await readMap([...(task?.nodes ?? []), ...nodes]))
+    context(project, { task, nodes }, await readMap([...(task?.nodes ?? []), ...nodes]), command)
 
   const calls = {
     project_start({ role, doing }) {
-      store.change((data) => me.join(data, { role, text: doing }))
-      const answer = briefing(store.read(), me)
+      const project = store.change((data) => {
+        me.join(data, { role, text: doing })
+        revision = data.revision
+        return view(data)
+      })
+      const answer = briefing(project, me)
       me.since = new Date().toISOString()
       return answer
     },
 
     project_context({ task, nodes }) {
       if (!task && !nodes?.length) throw Error('Name a task or some nodes.')
-      const project = store.read()
+      const project = read()
+      if (task) me.see(project, 'tasks', task)
       return about(project, task && taskIn(project, task), nodes)
     },
 
     project_list({ part, id, where = {}, text = '', task, node, after }) {
       const words = text.toLowerCase()
-      const project = store.read()
+      const project = read()
       const found = (part ? [part] : Object.keys(sections)).flatMap((section) =>
         project
           .list(section)
@@ -72,29 +90,34 @@ export function open(path, name, readMap) {
           .filter((entry) => !words || JSON.stringify(entry).toLowerCase().includes(words))
           .map((entry) => (part ? entry : { part: section, ...entry }))
       )
-      return page(found, after)
+      const answer = page(found, after)
+      for (const entry of answer.entries) me.see(project, part ?? entry.part, entry.id)
+      return answer
     },
 
     project_save({ part, id, fields, before, entries }) {
       if (entries ? part || fields : !part || !(fields || (id && before)))
         throw Error('Pass either part and fields, or entries.')
       if (entries && (!entries.length || entries.length > MOST)) throw Error(`Pass 1 to ${MOST} entries.`)
-      return me.change((data) => {
-        const saved = save(data, view, me.id, entries ?? [{ part, id, fields, before }])
+      return change((data) => {
+        const saved = save(data, view, me, entries ?? [{ part, id, fields, before }])
         const answer = saved.map(({ part, entry }) => (entry.id ? part + ' ' + entry.id : part))
         return { saved: entries ? answer : short(saved[0].entry), next: nextStep(view(data), me.id) }
       })
     },
 
     project_remove({ part, id }) {
-      return me.change((data) => {
+      return change((data, project) => {
+        guardRemoval(project, part, id, me.id)
+        me.unchanged(project, part, id)
         remove(data, part, id)
+        if (part === 'roadmap' || part === 'gates') guardGates(project, view(data))
         return { removed: id }
       })
     },
 
     async task_claim({ id, node, take_over }) {
-      const claimed = me.change((data, project) => {
+      const claimed = change((data, project) => {
         const mine =
           id === undefined && project.list('tasks').find((task) => task.agent === me.id && task.status === 'doing')
         if (mine)
@@ -120,12 +143,11 @@ export function open(path, name, readMap) {
           me.id
         )
         const claimed_at = again ? undefined : new Date().toISOString()
-        put(data, 'tasks', task.id, { status: 'doing', agent: me.id, claimed_at })
+        put(data, 'tasks', task.id, { status: 'doing', agent: me.id, claimed_at, done_at: null })
         me.touch(data, task.id)
-        return task.id
+        return { id: task.id, project: view(data) }
       })
-      const project = store.read()
-      const { task, ...rest } = await about(project, taskIn(project, claimed))
+      const { task, ...rest } = await about(claimed.project, taskIn(claimed.project, claimed.id))
       return {
         claimed: task,
         next: 'Work within what follows. Report steps, evidence and notes with task_report.',
@@ -134,10 +156,13 @@ export function open(path, name, readMap) {
     },
 
     task_report({ id, status, reason, steps = [], evidence = [], notes = [] }) {
-      return me.change((data, project) => {
+      return change((data, project) => {
+        const now = new Date().toISOString()
         const task = taskIn(project, id)
         const holder = heldByOther(project, task)
         if (holder) throw Error(holder + ' Use task_claim with take_over first.')
+        // The numbers of the steps, for example, may stand for something else by now.
+        if (steps.length || status) me.unchanged(project, 'tasks', id)
         // Work cannot count before its turn, whether somebody claimed it or not.
         const begins = ['todo', 'blocked'].includes(task.status) && ['doing', 'review', 'done'].includes(status)
         if (begins) mayStart(project, task)
@@ -147,7 +172,8 @@ export function open(path, name, readMap) {
           list[number - 1].done = true
         }
         for (const [part, items] of Object.entries({ evidence, notes }))
-          for (const item of items) verify(data, part, put(data, part, undefined, { ...item, tasks: [id] }, me.id))
+          for (const item of items)
+            verify(data, part, put(data, part, undefined, { ...plain(item), tasks: [id] }, me.id))
         const before = new Set(readyTasks(project).map((entry) => entry.id))
         const back = status === 'todo' && task.status !== 'todo'
         const about = openAbout(project, 'tasks', id)
@@ -162,22 +188,22 @@ export function open(path, name, readMap) {
           )
         const fields = { status, reason, steps: steps.length ? list : undefined }
         if (back) Object.assign(fields, { agent: null, claimed_at: null })
+        if (status) fields.done_at = status === 'done' ? (task.done_at ?? now) : null
         // Work that starts without a claim still belongs to somebody.
-        if (begins) fields.agent = me.id
-        if (status === 'doing' && task.status !== 'doing')
-          Object.assign(fields, { agent: me.id, claimed_at: new Date().toISOString() })
+        if (begins || (status === 'done' && !task.agent)) fields.agent = me.id
+        if (status === 'doing' && task.status !== 'doing') Object.assign(fields, { agent: me.id, claimed_at: now })
         put(data, 'tasks', id, fields)
         me.touch(data, id)
         const after = view(data)
         if (status === 'done') finish(after, 'tasks', id)
-        const now = after.get('tasks', id)
+        const latest = after.get('tasks', id)
         const phase = treeOf(after).phaseOf.get(id)
         const gates = phase
           ? gatesAfter(after, phase).filter((gate) => stateOf(after, gate, { phase }) !== 'passed')
           : []
         return {
-          task: short(now),
-          ...(status !== 'done' && { missing: missingFor(after, now) }),
+          task: short(latest),
+          ...(status !== 'done' && { missing: missingFor(after, latest) }),
           now_ready: readyTasks(after)
             .filter((entry) => !before.has(entry.id))
             .map(({ id, title }) => ({ id, title })),
@@ -196,7 +222,7 @@ export function open(path, name, readMap) {
     },
 
     discuss(given) {
-      return me.change((data) => {
+      return change((data) => {
         const { discussion, ...rest } = discuss(data, view, me.id, given)
         for (const id of discussion.tasks ?? []) me.touch(data, id)
         const { messages = [], ...entry } = short(discussion)
@@ -205,12 +231,16 @@ export function open(path, name, readMap) {
     },
 
     project_check() {
-      const project = store.read()
-      return { next: nextStep(project, me.id), attention: problemsOf(project), gaps: gapsOf(project) }
+      const project = read()
+      return {
+        next: nextStep(project, me.who(project.list('agents'))),
+        attention: problemsOf(project),
+        gaps: gapsOf(project),
+      }
     },
 
     project_end({ summary, next }) {
-      const answer = me.change((data) => {
+      const answer = change((data) => {
         put(data, 'sessions', me.session, { text: summary, next })
         const open = data.tasks?.filter((task) => task.agent === me.id && task.status === 'doing') ?? []
         return { ended: me.session, still_yours: open.map(({ id, title }) => ({ id, title })) }
@@ -220,9 +250,12 @@ export function open(path, name, readMap) {
     },
   }
   return {
-    call: (tool, args) => calls[tool](args),
+    call: async (tool, args) => {
+      const answer = await calls[tool](args)
+      return { revision, ...answer }
+    },
     direction() {
-      const project = store.read()
+      const project = read()
       return directive(project, me.who(project.list('agents')))
     },
     close: () => me.leave(),

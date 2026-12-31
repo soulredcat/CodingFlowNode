@@ -1,6 +1,7 @@
 import { nameOf, sections } from './schema.mjs'
 import { around, goalOf, treeOf } from './tree.mjs'
 import { currentPhase, gapsOf, nextStep } from './direction.mjs'
+import { proofFor, stateOf, trustOf } from './proof.mjs'
 import { reasonsFor } from './reasons.mjs'
 import * as rules from './rules.mjs'
 
@@ -9,7 +10,7 @@ const ROOM = 24000
 const sizeOf = (value) => Buffer.byteLength(JSON.stringify(value) ?? '')
 
 // Dates and authors matter to people more than to the next step of an agent.
-export const short = ({ created_at, updated_at, by, claimed_at, pid, ...entry }) => entry
+export const short = ({ created_at, updated_at, by, claimed_at, pid, revision, seal, ...entry }) => entry
 const brief = (entry) => ({ id: entry.id, title: nameOf(entry) })
 
 // A discussion can grow long. The latest messages matter most.
@@ -82,6 +83,8 @@ export function briefing(p, me) {
       .map(short),
     requests: open('requests').map(short),
     discussions: newest(open('discussions')).map(talk),
+    // The owner has to decide about these. Nobody needs to propose them again.
+    proposals: open('proposals').map(short),
     phases: near.map((phase) => ({
       ...brief(phase),
       ...(phase.parent && { parent: phase.parent }),
@@ -115,7 +118,7 @@ export function briefing(p, me) {
 }
 
 // Everything recorded that concerns a task or some symbols, and nothing else.
-export function context(p, { task, nodes = [] }, map = {}) {
+export function context(p, { task, nodes = [] }, map = {}, command = 'cfn-mcp') {
   const item = task ?? { id: '' }
   const place = { ...item, nodes: [...(item.nodes ?? []), ...nodes] }
   const about = (section) => rules.about(p.list(section), place)
@@ -163,7 +166,12 @@ export function context(p, { task, nodes = [] }, map = {}) {
       .filter((node) => touches(node.id))
       .map(short),
     gates: task
-      ? rules.gatesOf(p, task).map((gate) => ({ ...short(gate), state: rules.stateOf(p, gate, { task }) }))
+      ? rules.gatesOf(p, task).map((gate) => ({
+          ...short(gate),
+          proof: proofFor(gate),
+          state: stateOf(p, gate, { task }),
+          ...(proofFor(gate) === 'run' && { run: `${command} --check ${gate.id} --task ${task.id}` }),
+        }))
       : [],
     outer_phases: outer.map(brief),
     goals: chain('goals', goalOf(p, phase?.id)).map(short),
@@ -185,7 +193,7 @@ export function context(p, { task, nodes = [] }, map = {}) {
     memory: newest(about('memory')).map(short),
     evidence: newest(p.list('evidence').filter((entry) => task && entry.tasks?.includes(task.id)))
       .slice(0, 10)
-      .map(short),
+      .map((entry) => ({ ...short(entry), source: trustOf(p, entry, { task }) })),
     sessions: newest(
       p.list('sessions').filter((session) => session.text && task && session.tasks?.includes(task.id))
     )

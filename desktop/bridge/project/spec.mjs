@@ -4,14 +4,14 @@ import { sections, stances } from './schema.mjs'
 const line = { type: 'string' }
 const lines = { type: 'array', items: line }
 const part = { enum: Object.keys(sections), description: 'Part of the project' }
-const describe = ([name, { about, fields }]) => {
+const describe = ([name, { about, how = '', fields }]) => {
   const kinds = Object.entries(fields).map(([key, kind]) => {
     if (Array.isArray(kind)) return `${key}: ${kind.join('|')}`
     return (
       { line: key, text: key, steps: key + ': [{text, done}]' }[kind] ?? `${key}: ${kind.replace('@', 'ID in ')}`
     )
   })
-  return `${name} (${kinds.join(', ')}). ${about}`
+  return `${name} (${kinds.join(', ')}). ${about} ${how}`.trim()
 }
 const evidence = {
   type: 'array',
@@ -62,7 +62,7 @@ export const tools = [
   ),
   tool(
     'project_save',
-    'Add an entry, or change fields of the one with this id. null clears a field. To write a whole plan at once, pass entries: [{part, id, fields, before}] instead. They may name each other by the ids you choose, and either all are saved or none. The part project holds name and summary, a few sentences about what the project is. Parts and fields:\n' +
+    'Add an entry, or change fields of the one with this id. null clears a field. To write a whole plan at once, pass entries: [{part, id, fields, before}] instead. They may name each other by the ids you choose, and either all are saved or none. You can add rules, gates, limits and architecture, but only the owner changes them. Save an entry in proposals for that. The part project holds name and summary, a few sentences about what the project is. Parts and fields:\n' +
       Object.entries(sections)
         .filter(([name]) => !['agents', 'sessions', 'discussions'].includes(name))
         .map(describe)
@@ -86,7 +86,7 @@ export const tools = [
   ),
   tool(
     'task_report',
-    'Report on a task: finished steps by number, evidence, notes and a new status. "done" needs every step, every subtask and passed evidence for every gate. "blocked" and giving it back as "todo" need a reason. Then open a discussion, so that others can help.',
+    'Report on a task: finished steps by number, evidence, notes and a new status. "done" needs every step, every subtask, passed evidence that shows the result, and every gate. A gate with a command only believes the command itself: run cfn-mcp with --check, as project_context tells you. If a gate needs somebody else, use review and go on. "blocked" and giving it back as "todo" need a reason. Then open a discussion, so that others can help.',
     {
       id: line,
       status: { enum: ['todo', 'doing', 'review', 'blocked', 'done'] },
@@ -99,7 +99,7 @@ export const tools = [
   ),
   tool(
     'discuss',
-    'Solve a blocker or a question together with the other agents. Open a discussion with title, text and what it is about, answer in one by id, or settle it with an outcome. Say what you tried and propose one solution. With unblocks the outcome fixes its open issues and gives its blocked tasks free.',
+    'Solve a blocker or a question together with the other agents. Open a discussion with title, text and what it is about, answer in one by id, or settle it with an outcome. Say what you tried and propose one solution. With unblocks the outcome gives its blocked tasks free. Its open issues only count as fixed when evidence shows it, so pass what you checked as evidence.',
     {
       id: line,
       title: line,
@@ -111,6 +111,7 @@ export const tools = [
       nodes: lines,
       outcome: line,
       unblocks: { type: 'boolean' },
+      evidence,
     }
   ),
   tool(

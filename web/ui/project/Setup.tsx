@@ -7,7 +7,9 @@ const instructions = `This project is planned with the codingflownode tools.
 - Save what the owner asks for as a request, in their exact words, before you work on it.
 - Take work with task_claim. It returns everything recorded about the task, also what failed before.
 - Report with task_report: steps, evidence such as test results and commits, and notes about what you tried,
-  found out or need an answer to.
+  found out or need an answer to. Nothing counts as done without passed evidence.
+- When a gate has a command, run the line that task_claim gives you for it. Only that result counts.
+- Rules, gates, limits and the owner's own words stay as they are. If one of them is wrong, save a proposal.
 - Record problems as issues with their cause and fix, and decisions with their reason, with project_save.
 - Call project_end before you stop.`
 
@@ -56,6 +58,11 @@ export function Setup({ m, open, fail }: { m: MapState; open: () => void; fail: 
       <Snippet
         title="3. Optional: print the direction in a hook at the start of a session"
         text={[command.command, ...command.args, '--brief'].map(quote).join(' ')}
+        fail={fail}
+      />
+      <Snippet
+        title="For you: decide about proposals and gates, in your own terminal"
+        text={[command.command, ...command.args, '--review'].map(quote).join(' ')}
         fail={fail}
       />
       <p>

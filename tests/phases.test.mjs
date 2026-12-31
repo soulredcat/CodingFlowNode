@@ -7,7 +7,7 @@ import { currentPhase, nextStep } from '../desktop/bridge/project/direction.mjs'
 import { phaseProgress, phaseState, readyTasks, waitsFor } from '../desktop/bridge/project/rules.mjs'
 import { reasonsFor } from '../desktop/bridge/project/reasons.mjs'
 import { goalOf, tasksOf, treeOf } from '../desktop/bridge/project/tree.mjs'
-import { agent, folder } from './agent.mjs'
+import { agent, folder, proof } from './agent.mjs'
 
 const project = (parts) => parse(JSON.stringify({ version: 1, project: 'Shop', ...parts }))
 const ids = (entries) => entries.map(({ id }) => id)
@@ -54,7 +54,7 @@ test('a phase is done only when everything inside it is', () => {
     { id: 'g', title: 'Load test', applies: 'phase' },
     { id: 'h', title: 'Review', applies: 'phase', phase: 'a1' },
   ]
-  const passed = (gate, phase) => ({ id: gate + phase, title: 'Ok', result: 'passed', gate, phase })
+  const passed = (gate, phase) => proof({ id: gate + phase, gate, phase, source: 'owner' })
   const state = (tasks, evidence = []) => {
     const p = project({ roadmap, tasks, gates, evidence })
     return { p, states: ['a', 'a1', 'a2', 'b'].map((id) => phaseState(p, id)) }
@@ -68,7 +68,7 @@ test('a phase is done only when everything inside it is', () => {
   const second = state([work[0], task('y', 'a2', 'done'), work[2]], [passed('h', 'a1')])
   assert.deepEqual(second.states, ['gate', 'done', 'done', 'planned'])
   assert.deepEqual(reasonsFor(second.p, 'roadmap', second.p.get('roadmap', 'a')), [
-    'Gate g "Load test" needs passed evidence.',
+    'Gate g "Load test" needs passed evidence from another agent or the owner.',
   ])
   assert.deepEqual(waitsFor(second.p, second.p.get('tasks', 'z')), [
     'Gate g "Load test" after a "A" has not passed.',
@@ -116,7 +116,8 @@ test('every open phase and task says why', () => {
   assert.deepEqual(why('t3'), ['Task t1 "One" is not done.'])
   assert.deepEqual(why('t4'), ['Nobody has started it.'])
   assert.deepEqual(why('t5'), [])
-  assert.deepEqual(why('t6'), ['It waits for a review.'])
+  assert.match(why('t6')[0], /^It needs passed evidence/)
+  assert.equal(why('t6')[1], 'It waits for a review.')
   const phase = (id) => reasonsFor(p, 'roadmap', p.get('roadmap', id))
   assert.deepEqual(phase('a'), [
     'Task t1 "One" is blocked: The bank does not answer',
@@ -206,6 +207,7 @@ test('agents solve a blocker together', async (t) => {
     text: 'It works.',
     outcome: 'Use the test bank',
     unblocks: true,
+    evidence: [{ title: 'A payment went through', kind: 'test', result: 'passed' }],
   })
   assert.deepEqual(settled.unblocked, ['pay "Pay"'])
   const { tasks, issues, notes, discussions } = read()
@@ -225,7 +227,12 @@ test('a blocker that something else still holds back stays blocked', async (t) =
   await me.save('issues', { title: 'Offline', kind: 'blocker', tasks: ['pay'] }, 'offline')
   await me.call('task_report', { id: 'pay', status: 'blocked' })
   await me.call('discuss', { title: 'Key', text: 'Where is it?', issues: ['key'] })
-  const settled = await me.call('discuss', { id: 'discussion1', outcome: 'In the vault', unblocks: true })
+  const settled = await me.call('discuss', {
+    id: 'discussion1',
+    outcome: 'In the vault',
+    unblocks: true,
+    evidence: [{ title: 'It opens', result: 'passed' }],
+  })
   assert.deepEqual([settled.unblocked, settled.still_blocked], [[], ['pay "Pay" by offline "Offline"']])
 })
 
@@ -241,7 +248,7 @@ test('a large plan answers quickly', () => {
     phase: 'p' + (i % 1000),
     status: i % 3 ? 'todo' : 'done',
   }))
-  const evidence = tasks.map(({ id }) => ({ id: 'e' + id, title: 'E', result: 'passed', tasks: [id] }))
+  const evidence = tasks.map(({ id }) => proof({ id: 'e' + id, tasks: [id] }))
   const gates = [
     { id: 'g', title: 'G', applies: 'phase', phase: 'p99' },
     { id: 'h', title: 'H' },

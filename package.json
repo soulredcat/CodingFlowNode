@@ -34,7 +34,8 @@
     "files": [
       "build/web/**",
       "desktop/**/*.cjs",
-      "desktop/bridge/flow.mjs"
+      "desktop/bridge/flow.mjs",
+      "desktop/bridge/project/schema.mjs"
     ],
     "extraResources": [
       {
