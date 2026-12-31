@@ -46,24 +46,26 @@ aside {
   background: var(--panel);
   overflow: auto;
   flex: none;
-  padding: 19px 19px 0;
+  padding: 12px 14px 0;
   z-index: 3;
 }
 aside h2 {
-  font-size: 19px;
+  font-size: 14px;
 }
 .tree {
   display: flex;
   flex-direction: column;
-  width: clamp(222px, 18vw, 304px);
+  width: clamp(176px, 11vw, 212px);
   border-right: 1px solid var(--line);
-  padding: 16px 11px 0;
+  padding: 8px 6px 0;
 }
 .tree > .row {
-  padding: 0 4px 12px 9px;
+  padding: 0 0 5px 8px;
 }
 .entry {
-  margin: 0 0 6px;
+  margin: 0 0 4px;
+  min-height: 30px;
+  font-size: 13px;
   flex: none;
   color: var(--accent);
   background: var(--surface2);
@@ -92,26 +94,27 @@ aside h2 {
   align-items: center;
   left: 0;
   right: 0;
-  height: 33px;
-  border-radius: 7px;
+  height: 27px;
+  border-radius: 6px;
 }
 .branch button {
-  padding: 3px 2px;
-  min-height: 29px;
+  padding: 2px;
+  min-height: 25px;
   text-align: left;
+  font-size: 13px;
 }
 .branch > .name {
   flex: 1;
-  gap: 8px;
+  gap: 6px;
   font-weight: 450;
 }
 .branch svg.lucide {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
 }
 .branch i,
 .branch button:not(.name) {
-  width: 23px;
+  width: 18px;
   flex: none;
   justify-content: center;
   margin: 0;
@@ -129,33 +132,33 @@ aside h2 {
   outline-offset: -1px;
 }
 .inspector {
-  width: clamp(288px, 23vw, 375px);
+  width: clamp(228px, 15vw, 272px);
   border-left: 1px solid var(--line);
   scrollbar-width: thin;
 }
 .inspector .row {
-  margin-bottom: 14px;
+  margin-bottom: 6px;
 }
 .symbol {
   padding: 6px 0 14px;
   overflow-wrap: anywhere;
 }
 .symbol h2 {
-  font: 650 20px var(--mono);
-  margin: 8px 0;
+  font: 650 16px var(--mono);
+  margin: 6px 0;
 }
 .symbol small {
   text-transform: capitalize;
 }
 .symbol p {
-  margin-top: 12px;
-  font-size: 14px;
+  margin-top: 8px;
+  font-size: 13px;
 }
 .symbol .copy {
   max-width: 100%;
   overflow-wrap: anywhere;
   text-align: left;
-  font: 13px var(--mono);
+  font: 12px var(--mono);
   color: var(--muted);
   padding-left: 0;
 }
@@ -165,14 +168,15 @@ aside h2 {
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 20px;
+  gap: 6px;
+  margin-bottom: 14px;
 }
 .actions > button {
   justify-content: center;
   border: 1px solid var(--outline);
   flex: 1;
-  min-height: 39px;
+  min-height: 32px;
+  font-size: 13px;
   white-space: nowrap;
 }
 .actions > button.primary {
@@ -182,10 +186,10 @@ aside h2 {
 .related,
 .timeline {
   border-top: 1px solid var(--line);
-  padding: 17px 0;
+  padding: 11px 0;
 }
 .related h3 {
-  font-size: 15px;
+  font-size: 13px;
 }
 .related .row {
   margin-bottom: 9px;
@@ -194,8 +198,8 @@ aside h2 {
 .timeline button {
   width: 100%;
   text-align: left;
-  gap: 10px;
-  padding: 8px;
+  gap: 8px;
+  padding: 5px 4px;
 }
 .related button > svg:last-child {
   margin-left: auto;
@@ -203,7 +207,7 @@ aside h2 {
 }
 .related b,
 .timeline b {
-  font: 520 14px var(--mono);
+  font: 520 13px var(--mono);
   color: var(--accent);
 }
 .related small,
@@ -213,9 +217,9 @@ aside h2 {
 }
 .timeline button {
   position: relative;
-  padding: 13px 9px;
-  gap: 13px;
-  margin: 5px 0;
+  padding: 8px 4px;
+  gap: 10px;
+  margin: 2px 0;
 }
 .timeline b {
   font-weight: 600;
@@ -227,9 +231,9 @@ aside h2 {
 .timeline button:not(:last-child):before {
   content: '';
   position: absolute;
-  left: 22px;
+  left: 16px;
   top: 50%;
-  height: calc(100% + 5px);
+  height: calc(100% + 2px);
   border-left: 1px solid var(--accent);
 }
 .timeline button > span {
@@ -238,8 +242,8 @@ aside h2 {
   border-radius: 50%;
   display: grid;
   place-content: center;
-  width: 27px;
-  height: 27px;
+  width: 24px;
+  height: 24px;
   flex: none;
   z-index: 1;
 }
@@ -254,7 +258,7 @@ aside h2 {
   flex: 1;
 }
 .toolbar {
-  padding: 18px 19px 12px;
+  padding: 8px 14px 6px;
   gap: 7px;
   flex-wrap: wrap;
 }
@@ -267,22 +271,25 @@ aside h2 {
   padding: 3px;
 }
 .toggle button {
-  min-height: 31px;
+  min-height: 27px;
   justify-content: center;
-  padding: 5px 16px;
+  padding: 3px 13px;
 }
 .heading {
-  padding: 10px 26px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 0 16px 8px;
   max-height: 35%;
   overflow: auto;
 }
 .heading h1 {
-  font-size: 24px;
-  letter-spacing: -0.045em;
+  font-size: 17px;
+  letter-spacing: -0.03em;
   font-weight: 675;
 }
 .settings {
-  margin-top: 10px;
   flex-wrap: wrap;
   font-size: 13px;
 }
@@ -301,17 +308,15 @@ aside h2 {
 }
 .notice {
   color: var(--warn);
-  font-size: 13px;
+  font-size: 12px;
   background: var(--warm);
   border: 1px solid color-mix(in srgb, var(--warn) 55%, transparent);
-  border-radius: 8px;
-  padding: 9px 12px;
-  margin-top: 13px;
+  border-radius: 7px;
+  padding: 3px 9px;
 }
 details {
   font-size: 13px;
   color: var(--muted);
-  margin-top: 6px;
   cursor: pointer;
 }
 .no-links {
@@ -341,16 +346,16 @@ details {
     position: absolute;
     inset: 0 auto 0 0;
     box-shadow: 10px 0 25px #0002;
-    width: 270px;
+    width: 212px;
   }
   .settings small {
     display: none;
   }
   .heading {
-    padding: 6px 16px 12px;
+    padding: 0 12px 8px;
   }
   .toolbar {
-    padding: 12px;
+    padding: 8px 12px 6px;
   }
   .toggle button {
     padding-inline: 10px;

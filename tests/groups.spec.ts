@@ -206,3 +206,23 @@ test('levels that hold a single level share one title and broken group paths are
   })
   await expect(page.getByRole('alert')).toContainText('group')
 })
+
+test('side panels stay slim and leave most of the window to the map', async ({ page }) => {
+  await open(page, engine, calls)
+  await expect(area(page, 'engine')).toBeVisible()
+  for (const [width, height] of [
+    [1920, 1080],
+    [1440, 900],
+    [1280, 720],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const box = async (selector: string) => (await page.locator(selector).boundingBox())!
+    const [tree, details, map] = [await box('.tree'), await box('.inspector'), await box('.react-flow')]
+    expect(tree.width).toBeLessThanOrEqual(212)
+    expect(details.width).toBeLessThanOrEqual(272)
+    expect(map.width / width).toBeGreaterThan(0.66)
+    expect(map.height / height).toBeGreaterThan(0.64)
+    for (const selector of ['.tree', '.inspector'])
+      expect(await page.locator(selector).evaluate((panel) => panel.scrollWidth - panel.clientWidth)).toBe(0)
+  }
+})

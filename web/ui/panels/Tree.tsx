@@ -18,6 +18,9 @@ import { useEffect, useRef, useState } from 'react'
 import type { Answer, SymbolNode } from '../../domain/model'
 import type { MapState } from '../../domain/useMap'
 
+// Height of one row in the tree, matching .branch.
+const line = 28
+
 export function Kind({ node, expanded = false }: { node: SymbolNode; expanded?: boolean }) {
   const Icon =
     node.type === 'function'
@@ -140,11 +143,11 @@ export function Tree({ m }: { m: MapState }) {
   useEffect(() => {
     if (index < 0 || !list.current) return
     setCursor(index)
-    const y = index * 34
-    if (y < list.current.scrollTop || y + 34 > list.current.scrollTop + height)
+    const y = index * line
+    if (y < list.current.scrollTop || y + line > list.current.scrollTop + height)
       list.current.scrollTop = Math.max(0, y - height / 2)
   }, [index, id, height])
-  const start = Math.max(0, Math.floor(scroll / 34) - 5)
+  const start = Math.max(0, Math.floor(scroll / line) - 5)
   const act = (r: Row) =>
     r.node ? m.focus(r.node.id) : r.parent ? void expand(r.parent, true) : void roots.more()
   function keys(e: React.KeyboardEvent) {
@@ -166,7 +169,7 @@ export function Tree({ m }: { m: MapState }) {
     e.preventDefault()
     pos = Math.min(rows.length - 1, Math.max(0, pos))
     setCursor(pos)
-    if (pos * 34 < scroll || (pos + 1) * 34 > scroll + height) list.current!.scrollTop = pos * 34
+    if (pos * line < scroll || (pos + 1) * line > scroll + height) list.current!.scrollTop = pos * line
   }
   return (
     <aside className="tree">
@@ -220,8 +223,8 @@ export function Tree({ m }: { m: MapState }) {
         onKeyDown={keys}
         onScroll={(e) => setScroll(e.currentTarget.scrollTop)}
       >
-        <div style={{ height: rows.length * 34, position: 'relative' }}>
-          {rows.slice(start, start + Math.ceil(height / 34) + 10).map(({ node: n, level, parent }, offset) => {
+        <div style={{ height: rows.length * line, position: 'relative' }}>
+          {rows.slice(start, start + Math.ceil(height / line) + 10).map(({ node: n, level, parent }, offset) => {
             const i = start + offset,
               expanded = n && folders.has(n.id)
             return (
@@ -233,7 +236,7 @@ export function Tree({ m }: { m: MapState }) {
                 aria-level={level}
                 aria-selected={n?.id === id}
                 className={'branch ' + (cursor === i ? 'cursor' : '')}
-                style={{ top: i * 34, paddingLeft: Math.min(level - 1, 7) * 15 + 4 }}
+                style={{ top: i * line, paddingLeft: Math.min(level - 1, 7) * 11 + 2 }}
               >
                 {n?.children ? (
                   <button
@@ -250,7 +253,7 @@ export function Tree({ m }: { m: MapState }) {
                 <button
                   tabIndex={-1}
                   className="name"
-                  title={n?.file || n?.label}
+                  title={n ? n.label + (n.file ? '\n' + n.file : '') : undefined}
                   aria-label={n?.label || 'Show more'}
                   onClick={() => {
                     setCursor(i)
