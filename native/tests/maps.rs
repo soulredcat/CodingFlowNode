@@ -326,3 +326,46 @@ fn a_missing_symbol_differs_from_a_wrong_question() {
     let wrong = ask(&map, json!({"op":"unknown"}));
     assert!(wrong["error"].as_str().unwrap().starts_with("Query unavailable."));
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_structure_lists_folders_first_and_counts_everything_inside() {
+    let dir = tempdir().unwrap();
+    let mut nodes = vec![
+        json!({"id":"root","type":"folder","label":"root"}),
+        json!({"id":"z","type":"folder","label":"z","parent":"root"}),
+        json!({"id":"a.rs","type":"file","label":"a.rs","parent":"root"}),
+        json!({"id":"b","type":"function","label":"b","parent":"a.rs"}),
+        json!({"id":"later","type":"function","label":"later","parent":"a.rs","status":"planned"}),
+    ];
+    for i in 0..120 {
+        nodes.push(
+            json!({"id":format!("z/{i:03}.rs"),"type":"file","label":format!("{i:03}.rs"),"parent":"z"}),
+        );
+    }
+    let map = build(dir.path(), json!({"version":1,"project":"p","nodes":nodes,"edges":[]}));
+    let ids = |answer: &Value| -> Vec<String> {
+        answer["nodes"].as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap().to_owned()).collect()
+    };
+    let top = read(&map, json!({"op":"structure","id":""}));
+    assert_eq!(ids(&top), ["root"]);
+    assert_eq!(top["inside"]["root"], json!([1, 121, 1]));
+    let planned = read(&map, json!({"op":"structure","id":"","planned":true}));
+    assert_eq!(planned["inside"]["root"], json!([1, 121, 2]));
+    let root = read(&map, json!({"op":"structure","id":"root"}));
+    assert_eq!(ids(&root), ["z", "a.rs"]);
+    assert_eq!(root["inside"], json!({"z":[0, 120, 0],"a.rs":[0, 0, 1]}));
+    let (mut found, mut after, mut pages) = (vec![], String::new(), 0);
+    loop {
+        let page = read(&map, json!({"op":"structure","id":"z","after":after}));
+        found.extend(ids(&page));
+        pages += 1;
+        after = page["more"].as_str().unwrap_or_default().to_owned();
+        if after.is_empty() {
+            break;
+        }
+    }
+    assert_eq!(pages, 3);
+    assert_eq!(found, (0..120).map(|i| format!("z/{i:03}.rs")).collect::<Vec<_>>());
+    assert!(ask(&map, json!({"op":"structure","id":"later"}))["error"].is_string());
+}

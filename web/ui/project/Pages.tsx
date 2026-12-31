@@ -1,26 +1,23 @@
 import { useState } from 'react'
 import { sections } from '../../../desktop/bridge/project/schema.mjs'
-import {
-  gatesAfter,
-  proofOf,
-  progressOf,
-  stageState,
-  stateOf as gateState,
-  waitsFor,
-} from '../../../desktop/bridge/project/rules.mjs'
+import { proofOf, waitsFor } from '../../../desktop/bridge/project/rules.mjs'
+import { treeOf } from '../../../desktop/bridge/project/tree.mjs'
 import type { MapState } from '../../domain/useMap'
 import { keyOf, type Entry, type Project, type Section } from '../../domain/work'
-import { Bar, Chip, Line, nameOf, Person, wordFor } from './bits'
+import { Outline } from '../todo/Outline'
+import { Chip, Line, nameOf, Person, wordFor } from './bits'
 
 // Scoped is the project without the entries of other parts.
-type Props = { m: MapState; project: Project; scoped: Project; now: number; matches: (entry: Entry) => boolean }
+type Props = { m: MapState; project: Project; scoped: Project; now: number; words: string }
+
+const matching = (words: string) => (entry: Entry) => !words || JSON.stringify(entry).toLowerCase().includes(words)
 
 // Long boards and lists stay quick. The filter searches everything.
 const MOST = 200
 
 const columns = ['todo', 'doing', 'review', 'blocked', 'done']
-function Board({ m, project, scoped, now, matches }: Props) {
-  const tasks = scoped.list('tasks').filter(matches)
+function Board({ m, project, scoped, now, words }: Props) {
+  const tasks = scoped.list('tasks').filter(matching(words))
   return (
     <div className="board">
       {columns.map((status) => {
@@ -47,7 +44,7 @@ function Board({ m, project, scoped, now, matches }: Props) {
 function Task({ m, project, task }: { m: MapState; project: Project; task: Entry; now: number }) {
   const key = keyOf('tasks', task.id)
   const steps = task.steps ?? []
-  const stage = project.get('roadmap', task.stage)
+  const phase = project.get('roadmap', treeOf(project).phaseOf.get(task.id))
   const waits = task.status === 'todo' && waitsFor(project, task).length > 0
   const proof = task.status === 'done' && proofOf(project, task)
   return (
@@ -59,7 +56,7 @@ function Task({ m, project, task }: { m: MapState; project: Project; task: Entry
     >
       <b>{nameOf(task)}</b>
       <span>
-        {stage && <small>{nameOf(stage)}</small>}
+        {phase && <small>{nameOf(phase)}</small>}
         {steps.length > 0 && (
           <small>
             {steps.filter((step) => step.done).length}/{steps.length} steps
@@ -75,71 +72,24 @@ function Task({ m, project, task }: { m: MapState; project: Project; task: Entry
   )
 }
 
-function Roadmap({ m, project, scoped, now, matches }: Props) {
-  const stages = project.list('roadmap')
-  const tasks = scoped.list('tasks')
-  const known = new Set(stages.map((stage) => stage.id))
-  const rest = tasks.filter((task) => !known.has(task.stage ?? '') && matches(task))
-  return (
-    <div className="roadmap">
-      {stages.map((stage, place) => {
-        const own = tasks.filter((task) => task.stage === stage.id)
-        const shown = matches(stage) ? own : own.filter(matches)
-        const gates = gatesAfter(project, stage.id)
-        if (!shown.length && !matches(stage)) return null
-        const progress = progressOf(project, own)
-        return (
-          <section key={stage.id} data-state={stageState(project, stage.id)}>
-            <button
-              className="stage"
-              aria-current={m.view.entry === keyOf('roadmap', stage.id) || undefined}
-              data-fresh={m.work.changed.has(keyOf('roadmap', stage.id)) || undefined}
-              onClick={() => m.openEntry('roadmap', stage.id, true)}
-            >
-              <i>{place + 1}</i>
-              <span>
-                <b>{nameOf(stage)}</b>
-                {stage.title && stage.text && <small>{stage.text}</small>}
-              </span>
-              <Bar {...progress} />
-              <small>
-                {progress.done}/{progress.total}
-              </small>
-              <Chip state={stageState(project, stage.id)} />
-            </button>
-            {shown.slice(0, MOST).map((task) => (
-              <Line key={task.id} m={m} section="tasks" entry={task} now={now} />
-            ))}
-            {gates.map((gate) => (
-              <button key={gate.id} className="gate" onClick={() => m.openEntry('gates', gate.id, true)}>
-                <span>Gate</span>
-                {nameOf(gate)}
-                <Chip state={gateState(project, gate, { stage: stage.id })} />
-              </button>
-            ))}
-          </section>
-        )
-      })}
-      {rest.length > 0 && (
-        <section>
-          <h3>Without a stage</h3>
-          {rest.slice(0, MOST).map((task) => (
-            <Line key={task.id} m={m} section="tasks" entry={task} now={now} />
-          ))}
-        </section>
-      )}
-    </div>
-  )
-}
-
 // Finished things sink, and the newest come first where time matters more than the order of the file.
-const settled = ['done', 'fixed', 'closed', 'replaced']
-const byTime: Section[] = ['issues', 'evidence', 'decisions', 'memory', 'sessions', 'agents']
+const settled = ['done', 'fixed', 'closed', 'replaced', 'dropped', 'settled']
+const byTime: Section[] = [
+  'requests',
+  'issues',
+  'evidence',
+  'decisions',
+  'discussions',
+  'notes',
+  'memory',
+  'sessions',
+  'agents',
+]
 const timeOf = (entry: Entry) => Date.parse(entry.seen_at ?? entry.created_at ?? entry.updated_at ?? '') || 0
 
-function List({ section, m, scoped, now, matches }: Props & { section: Section }) {
+function List({ section, m, scoped, now, words }: Props & { section: Section }) {
   const [most, setMost] = useState(MOST)
-  const entries = scoped.list(section).filter(matches)
+  const entries = scoped.list(section).filter(matching(words))
   const sorted = byTime.includes(section) ? entries.toSorted((a, b) => timeOf(b) - timeOf(a)) : entries
   const [open, over] = [false, true].map((end) =>
     sorted.filter((entry) => settled.includes(entry.status!) === end)
@@ -163,7 +113,8 @@ function List({ section, m, scoped, now, matches }: Props & { section: Section }
 }
 
 export function Part(props: Props & { section: Section; listed: boolean }) {
-  if (props.section === 'roadmap' && props.scoped.list('roadmap').length) return <Roadmap {...props} />
+  if (props.section === 'roadmap' && props.scoped.list('roadmap').length)
+    return <Outline m={props.m} project={props.scoped} now={props.now} show="all" words={props.words} />
   if (props.section === 'tasks' && !props.listed && props.scoped.list('tasks').length) return <Board {...props} />
   return <List key={props.section} {...props} />
 }

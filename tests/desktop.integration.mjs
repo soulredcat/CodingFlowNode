@@ -94,8 +94,12 @@ test(
         const from = 'native/src/main.rs::main',
           to = 'native/src/reader/mod.rs::serve'
         const trace = await ask('trace_path', { handle, id: from, target: to })
-        assert.deepEqual(trace.structuredContent.path, [from, 'native/src/main.rs::run', to])
-        assert.ok(trace.structuredContent.nodes.every((n) => !n.file && !n.summary))
+        const { found, steps } = trace.structuredContent
+        assert.ok(found && steps.every((step) => !step.file && !step.summary))
+        assert.deepEqual(
+          steps.map((step) => step.id),
+          [from, 'native/src/main.rs::run', to]
+        )
       } else {
         const details = await ask('symbol_detail', { handle, id: '0' })
         assert.equal(details.structuredContent.nodes[0].label, 'function_0')
@@ -185,6 +189,42 @@ test('desktop opens JSON and follows files that change', { timeout: 60000 }, asy
       more = part.more
     } while (more)
     assert.deepEqual(affected.toSorted(), ['main()', 'save()', ...callers].toSorted())
+
+    // Long routes and lists with long IDs arrive in pages too, and a refusal says why.
+    const long = Array.from({ length: 160 }, (_, i) => 'src/' + 'very/deep/'.repeat(24) + 'step' + i + '()')
+    const chain = JSON.parse(project(...long.slice(0, 1)))
+    chain.nodes.push(...long.slice(1).map((id) => ({ id, label: id.slice(-9), type: 'function' })))
+    chain.edges = long.map((to, i) => ({ from: long[i - 1] ?? 'main()', to, type: 'calls', evidence: 'exact' }))
+    chain.edges.push(...long.slice(1).map((to) => ({ from: 'main()', to, type: 'imports', evidence: 'exact' })))
+    replace(live, JSON.stringify(chain))
+    await page.locator('footer').filter({ hasText: '161 symbols' }).waitFor()
+    const collect = async (tool, args, list) => {
+      const [found, pages] = [[], []]
+      for (let after = ''; !pages.length || after;) {
+        const { isError, structuredContent: part } = await client.ask(tool, {
+          handle: first.handle,
+          ...args,
+          ...(after && { after }),
+        })
+        assert.ok(!isError)
+        found.push(...part[list])
+        pages.push(part)
+        after = part.more
+      }
+      return { found, pages }
+    }
+    const route = await collect('trace_path', { id: 'main()', target: long.at(-1) }, 'steps')
+    assert.deepEqual(
+      route.found.map((step) => step.id),
+      ['main()', ...long]
+    )
+    assert.ok(route.pages.length > 1 && route.pages[0].length === 160)
+    assert.deepEqual(route.found[1].by, [{ type: 'calls', evidence: 'exact' }])
+    const matches = await collect('search_symbols', { text: 'step1' }, 'nodes')
+    assert.equal(new Set(matches.found.map((node) => node.id)).size, 71)
+    const refused = async (tool, args) => (await client.ask(tool, args)).content[0].text
+    assert.match(await refused('symbol_detail', { handle: first.handle, id: 'gone' }), /No symbol has this id/)
+    assert.match(await refused('symbol_detail', { handle: 'old', id: 'main()' }), /map_status/)
     replace(live, project('price()', 'save()'))
     await page.locator('footer').filter({ hasText: '3 symbols' }).waitFor()
 
@@ -235,9 +275,14 @@ test('desktop shows the plan beside a map while agents change it', { timeout: 60
   const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, 'config') }
   const map = join(home, 'shop.json')
   const plan = join(home, 'shop.project.json')
-  const nodes = [{ id: 'main()', label: 'main()', type: 'function', tags: ['entry'] }]
+  const nodes = [
+    { id: 'src', label: 'src', type: 'folder' },
+    { id: 'main.rs', label: 'main.rs', type: 'file', parent: 'src' },
+    { id: 'main()', label: 'main()', type: 'function', parent: 'main.rs', tags: ['entry'] },
+  ]
   writeFileSync(map, JSON.stringify({ version: 1, project: 'shop', nodes, edges: [] }))
   let app = await launch(env, map)
+  let client
   try {
     let page = await app.firstWindow()
     page.setDefaultTimeout(10000)
@@ -258,7 +303,7 @@ test('desktop shows the plan beside a map while agents change it', { timeout: 60
     assert.equal(args.at(-1), plan)
 
     // The copied settings start the tools as they are.
-    const client = spawn(command, args, { env: { ...env, ...extra }, stdio: ['pipe', 'pipe', 'inherit'] })
+    client = spawn(command, args, { env: { ...env, ...extra }, stdio: ['pipe', 'pipe', 'inherit'] })
     const lines = createInterface({ input: client.stdout })
     let seq = 0
     const ask = async (method, params) => {
@@ -276,6 +321,20 @@ test('desktop shows the plan beside a map while agents change it', { timeout: 60
     await page.locator('.panel').filter({ hasText: 'In progress' }).locator('.line').waitFor()
     await page.locator('header').getByRole('button', { name: 'Nodes' }).click()
     await page.locator('.work-mark').filter({ hasText: 'helper' }).waitFor()
+
+    // Phases, reasons and discussions reach the list, and the structure comes from the reader of the map.
+    const phase = { part: 'roadmap', fields: { title: 'Build' } }
+    await call('project_save', { entries: [phase, { part: 'tasks', id: 'task1', fields: { phase: 'phase1' } }] })
+    await call('task_report', { id: 'task1', status: 'blocked', reason: 'No compiler here.' })
+    await call('discuss', { title: 'Where do we build?', text: 'This computer is too old.', tasks: ['task1'] })
+    await page.locator('header').getByRole('button', { name: 'Todo' }).click()
+    const task = page.locator('.item[data-section=tasks]')
+    await task.locator('.why').filter({ hasText: 'No compiler here.' }).waitFor()
+    await task.getByTitle('Open the discussion').click()
+    await page.locator('.thread').filter({ hasText: 'This computer is too old.' }).waitFor()
+    await page.locator('header').getByRole('button', { name: 'Structure' }).click()
+    await page.locator('.plate').filter({ hasText: 'src' }).filter({ hasText: '1 file · 1 symbol' }).waitFor()
+    await page.locator('.plate[aria-selected=true]').filter({ hasText: 'main()' }).waitFor()
     client.stdin.end()
     await once(client, 'exit')
 
@@ -298,6 +357,7 @@ test('desktop shows the plan beside a map while agents change it', { timeout: 60
     await page.locator('.lead').filter({ hasText: '0 of 1 tasks done' }).waitFor()
     assert.equal(readFileSync(plan, 'utf8'), good)
   } finally {
+    client?.kill()
     await app.close()
     rmSync(home, { recursive: true, force: true })
   }

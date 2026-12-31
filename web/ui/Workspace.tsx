@@ -11,7 +11,6 @@ import {
   CircleCheck,
   Table2,
   Workflow,
-  ListChecks,
   Boxes,
   SlidersHorizontal,
   AlertCircle,
@@ -27,6 +26,9 @@ import { Tree } from './panels/Tree'
 import { Dialogs } from './panels/Dialogs'
 import { Answer } from './Answer'
 import { ProjectView } from './project/ProjectView'
+import { Modes } from './shell/Modes'
+import { Structure } from './structure/Structure'
+import { Todo } from './todo/Todo'
 
 type Props = {
   session: Session
@@ -71,21 +73,7 @@ export default function Workspace({ session, source, project, theme, open, close
           <span>{session.name}</span>
           <ChevronDown />
         </button>
-        <div className="toggle" role="group" aria-label="Mode">
-          <button aria-pressed={!view.page} title="Explore the code map" onClick={() => m.update({ page: '' })}>
-            <Workflow />
-            Nodes
-          </button>
-          <button
-            aria-pressed={!!view.page}
-            title="Goals, roadmap, tasks and agents"
-            onClick={() => m.update({ page: m.lastPage })}
-          >
-            <ListChecks />
-            Project
-            {m.work.active > 0 && <b aria-label={m.work.active + ' in progress'}>{m.work.active}</b>}
-          </button>
-        </div>
+        <Modes m={m} />
         <div className="spacer" />
         <button className="searchbar" title="Search" onClick={() => m.setOverlay('search')}>
           <Search />
@@ -113,7 +101,11 @@ export default function Workspace({ session, source, project, theme, open, close
           </button>
         )}
       </header>
-      {view.page ? (
+      {view.page === 'structure' ? (
+        <Structure m={m} />
+      ) : view.page === 'todo' ? (
+        <Todo m={m} open={open} fail={fail} />
+      ) : view.page ? (
         <ProjectView m={m} open={open} fail={fail} />
       ) : (
         <main className="workspace">
@@ -121,7 +113,7 @@ export default function Workspace({ session, source, project, theme, open, close
           <section className="center">
             <div className="toolbar">
               <button
-                title="Toggle structure"
+                title="Toggle symbols"
                 aria-pressed={m.tree}
                 onClick={() => {
                   m.showTree(!m.tree)

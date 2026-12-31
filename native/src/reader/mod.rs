@@ -4,6 +4,7 @@ mod links;
 mod overview;
 mod query;
 mod search;
+mod structure;
 mod trace;
 mod tree;
 

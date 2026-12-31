@@ -1,0 +1,149 @@
+.structure {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  cursor: grab;
+  scrollbar-width: thin;
+}
+.structure:active {
+  cursor: grabbing;
+}
+.levels {
+  --line-color: var(--outline);
+  width: max-content;
+  padding: 12px 40px 80px 18px;
+}
+.twigs {
+  position: relative;
+}
+.limb {
+  display: flex;
+  align-items: flex-start;
+  position: relative;
+  padding: 4px 0;
+}
+.limb .twigs {
+  margin: -4px 0 -4px 26px;
+}
+/* Lines from a part to everything inside it. All of them meet at the middle of a box. */
+.limb > .twigs::before {
+  content: '';
+  position: absolute;
+  top: 25px;
+  left: -26px;
+  width: 26px;
+  border-top: 1.5px solid var(--tone, var(--line-color));
+  opacity: 0.6;
+}
+.twigs .twigs > .limb {
+  padding-left: 24px;
+}
+.twigs .twigs > .limb::before,
+.twigs .twigs > .limb::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  opacity: 0.6;
+}
+.twigs .twigs > .limb::before {
+  top: 25px;
+  width: 24px;
+  border-top: 1.5px solid var(--tone, var(--line-color));
+}
+.twigs .twigs > .limb::after {
+  top: 0;
+  bottom: 0;
+  border-left: 1.5px solid var(--tone, var(--line-color));
+}
+.twigs .twigs > .limb:first-child::after {
+  top: 25px;
+}
+.twigs .twigs > .limb:last-child::after {
+  bottom: auto;
+  height: 26px;
+}
+.twigs .twigs > .limb:first-child:last-child::after {
+  display: none;
+}
+.plate {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 236px;
+  height: 42px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--tone, var(--outline));
+  border-radius: 9px;
+  background: var(--panel);
+}
+.plate[data-type='folder'] {
+  background: color-mix(in srgb, var(--tone, var(--accent)) 11%, var(--panel));
+}
+.plate:hover {
+  border-color: var(--tone, var(--accent));
+}
+.plate[aria-selected='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.plate .part-name {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  gap: 8px;
+  padding: 2px 8px;
+  text-align: left;
+  background: none;
+}
+.plate .part-name > svg.lucide {
+  flex: none;
+  width: 16px;
+  color: var(--tone, var(--muted));
+}
+.plate span {
+  flex: 1;
+  min-width: 0;
+}
+.plate b,
+.plate span small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.plate b {
+  font: 600 12.5px/1.35 var(--mono);
+}
+.plate span small {
+  font-size: 11px;
+  font-weight: 400;
+}
+.plate .mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  color: var(--tone);
+}
+.plate .mark svg.lucide {
+  width: 13px;
+  color: inherit;
+}
+.plate .fold {
+  flex: none;
+  width: 26px;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  justify-content: center;
+}
+.plate .fold svg.lucide {
+  width: 15px;
+}
+.limb > .more {
+  height: 42px;
+  padding: 0 14px;
+  font-size: 12.5px;
+  border: 1px dashed var(--outline);
+}

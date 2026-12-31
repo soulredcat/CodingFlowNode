@@ -30,17 +30,17 @@ const plan = {
   project: 'Store',
   goals: [{ id: 'goal1', title: 'Sell without queues' }],
   roadmap: [
-    { id: 'stage1', title: 'Cart', goal: 'goal1' },
-    { id: 'stage2', title: 'Payment' },
+    { id: 'phase1', title: 'Cart', goal: 'goal1' },
+    { id: 'phase2', title: 'Payment' },
   ],
   tasks: [
-    { id: 't1', title: 'Add up the cart', status: 'done', stage: 'stage1', nodes: ['shop'] },
-    { id: 't2', title: 'Show the total', status: 'doing', agent: 'codex', stage: 'stage1', nodes: ['show'] },
-    { id: 't3', title: 'Round the total', stage: 'stage1', nodes: ['total'], needs: ['t2'], priority: 'high' },
+    { id: 't1', title: 'Add up the cart', status: 'done', phase: 'phase1', nodes: ['shop'] },
+    { id: 't2', title: 'Show the total', status: 'doing', agent: 'codex', phase: 'phase1', nodes: ['show'] },
+    { id: 't3', title: 'Round the total', phase: 'phase1', nodes: ['total'], needs: ['t2'], priority: 'high' },
     {
       id: 't4',
       title: 'Pay by card',
-      stage: 'stage2',
+      phase: 'phase2',
       steps: [{ text: 'Ask the bank', done: true }, { text: 'Test' }],
     },
   ],
@@ -85,7 +85,8 @@ test('the project opens beside the map and each mode keeps its place', async ({ 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Store')
   await expect(page.locator('.lead')).toContainText('Sell without queues')
   await expect(page.locator('.lead')).toContainText('1 of 4 tasks done · 1 with passed evidence')
-  await expect(page.locator('.stages li').first()).toHaveAttribute('data-state', 'active')
+  await expect(page.locator('.next')).toContainText('Claim Pay by card for phase "Payment".')
+  await expect(page.locator('.phases li').first()).toHaveAttribute('data-state', 'active')
   const panel = (name: string) => page.locator('.panel').filter({ has: page.getByRole('heading', { name }) })
   await expect(panel('In progress').locator('.line')).toHaveText(/Show the total.*Codex/)
   await expect(panel('Ready to start').locator('.line')).toHaveText(/Pay by card/)
@@ -111,7 +112,7 @@ test('tasks show what they wait for, and their symbols lead to the map and back'
   await expect(column('To do').locator('.task')).toHaveCount(2)
   await expect(column('In progress').locator('.task')).toContainText('Codex')
   await column('To do').getByText('Round the total').click()
-  await expect(details(page)).toContainText('Waits for')
+  await expect(details(page)).toContainText('Not finished, because')
   await expect(details(page)).toContainText('Show the total')
   await expect(details(page).getByText('Tests pass')).toBeVisible()
   await details(page).getByRole('button', { name: 'total()' }).click()
@@ -212,10 +213,10 @@ test('a project without a map starts with its plan and takes the map later', asy
   await expect(details(page).locator('.node-link')).toHaveText(/total.*Not on the map/)
   await page.locator('input[type=file]').setInputFiles(file('store.json', map))
   await expect(page.locator('.graph .card.active')).toContainText('show()')
-  await expect(mode(page, 'Project')).toContainText('1')
+  await expect(mode(page, 'Todo')).toContainText('1')
   // The plan of another project goes away with it.
   await page.locator('input[type=file]').setInputFiles(file('other.json', { ...map, project: 'other' }))
-  await expect(mode(page, 'Project')).toHaveText('Project')
+  await expect(mode(page, 'Todo')).toHaveText('Todo')
 })
 
 test('without a project file the page explains how agents get the tools', async ({ page, context }) => {
@@ -271,7 +272,7 @@ for (const [width, height] of [
     await both(page)
     await mode(page, 'Project').click()
     const names = await page.locator('.menu button').allInnerTexts()
-    expect(names).toHaveLength(15)
+    expect(names).toHaveLength(19)
     for (const name of names) {
       await menu(page, name.split('\n')[0]).click()
       const wide = await page.locator('.page').evaluate((e) => e.scrollWidth - e.clientWidth)

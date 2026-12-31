@@ -11,6 +11,7 @@ import {
 import { full } from './full'
 import { impact } from './impact'
 import { overview } from './overview'
+import { structure } from './structure'
 import { trace } from './trace'
 
 function text(v: unknown): v is string {
@@ -134,6 +135,10 @@ export async function preview(file: File): Promise<{ session: Session; query: So
       }
       a.nodes = slice(filtered).map((n) => get(n.id))
       return a
+    }
+    if (q.op === 'structure') {
+      if (id && (!nodes.has(id) || !visible(nodes.get(id)!))) throw Error(unavailable)
+      return structure(items.filter(visible), get, id, slice, a)
     }
     const whole = (q.op === 'focus' || q.op === 'full') && !id
     if (!whole && (!nodes.has(id) || !visible(nodes.get(id)!))) throw Error(unavailable)

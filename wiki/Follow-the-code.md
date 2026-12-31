@@ -59,7 +59,7 @@ At first the map follows what happens while a program runs: `calls` and, if the 
 ## Other tools
 
 - **Table** shows the current result as rows, with a box to filter them. Use it when the map is too busy.
-- **Pin** keeps a symbol at the top of the structure panel until you close the map.
+- **Pin** keeps a symbol at the top of the **Symbols** panel until you close the map.
 - **Include planned** adds symbols that the map marks as not written yet. The button only appears when there are any.
 - **Alt+←** and **Alt+→** move through the views you opened.
 

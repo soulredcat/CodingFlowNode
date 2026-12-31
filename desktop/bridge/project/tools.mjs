@@ -1,103 +1,25 @@
 import { Agent } from './agent.mjs'
 import { briefing, context, page, short } from './context.mjs'
+import { directive, gapsOf, nextStep } from './direction.mjs'
+import {
+  covers,
+  gatesAfter,
+  missingFor,
+  presenceOf,
+  problemsOf,
+  readyTasks,
+  stateOf,
+  symbolsOf,
+  waitsFor,
+} from './rules.mjs'
+import { discuss, settleReason } from './discuss.mjs'
+import { openAbout } from './reasons.mjs'
+import { finish, save } from './save.mjs'
 import { nameOf, sections } from './schema.mjs'
-import { covers, gatesAfter, missingFor, presenceOf, problemsOf, readyTasks, stateOf, waitsFor } from './rules.mjs'
 import { Store, put, remove, verify } from './store.mjs'
+import { treeOf } from './tree.mjs'
 
-const line = { type: 'string' }
-const lines = { type: 'array', items: line }
-const part = { enum: Object.keys(sections), description: 'Part of the project' }
-const describe = ([name, { about, fields }]) => {
-  const kinds = Object.entries(fields).map(([key, kind]) => {
-    if (Array.isArray(kind)) return `${key}: ${kind.join('|')}`
-    return (
-      { line: key, text: key, steps: key + ': [{text, done}]' }[kind] ?? `${key}: ${kind.replace('@', 'ID in ')}`
-    )
-  })
-  return `${name} (${kinds.join(', ')}). ${about}`
-}
-const evidence = {
-  type: 'array',
-  description:
-    'What shows the result: {title, kind: test|commit|benchmark|review|other, result: passed|failed|info, gate, ref, text}',
-  items: { type: 'object' },
-}
-const tool = (name, description, properties = {}, required = [], reads = false) => ({
-  name,
-  description,
-  annotations: { readOnlyHint: reads, destructiveHint: name === 'project_remove' },
-  inputSchema: { type: 'object', additionalProperties: false, required, properties },
-})
-
-export const tools = [
-  tool(
-    'project_start',
-    'Start here in every session. Announces you and returns the goals, rules, stages, open problems, tasks that are ready and what the last sessions left for you.',
-    { role: line, doing: line }
-  ),
-  tool(
-    'project_context',
-    'Everything recorded about one task or some symbols of the code map: rules, boundaries, responsibilities, gates, decisions, memory, issues and other agents at work there.',
-    { task: line, nodes: lines },
-    [],
-    true
-  ),
-  tool(
-    'project_list',
-    'Read entries of one part, with filters. Pass more as after.',
-    {
-      part,
-      id: line,
-      where: { type: 'object', description: 'Fields and values, such as {"status": "open"}' },
-      text: line,
-      task: line,
-      node: line,
-      after: line,
-    },
-    ['part'],
-    true
-  ),
-  tool(
-    'project_save',
-    'Add an entry, or change fields of the one with this id. null clears a field. Parts and fields:\n' +
-      Object.entries(sections)
-        .filter(([name]) => !['agents', 'sessions'].includes(name))
-        .map(describe)
-        .join('\n'),
-    { part, id: line, fields: { type: 'object' } },
-    ['part', 'fields']
-  ),
-  tool('project_remove', 'Remove an entry that nothing else names.', { part, id: line }, ['part', 'id']),
-  tool(
-    'task_claim',
-    'Take a task so that no other agent works on it. Without an id you get the next one that is ready, or the next one within node, such as the folder of one app. take_over takes it from another agent or reopens it.',
-    { id: line, node: line, take_over: { type: 'boolean' } }
-  ),
-  tool(
-    'task_report',
-    'Report on a task: finished steps by number, evidence and a new status. "done" needs every step, every subtask and passed evidence for every gate.',
-    {
-      id: line,
-      status: { enum: ['todo', 'doing', 'review', 'blocked', 'done'] },
-      steps: { type: 'array', items: { type: 'integer' }, description: 'Numbers of the finished steps, from 1' },
-      evidence,
-    },
-    ['id']
-  ),
-  tool(
-    'project_check',
-    'List what needs attention: blockers, abandoned tasks, failed checks, closed gates and broken links.',
-    {},
-    [],
-    true
-  ),
-  tool(
-    'project_end',
-    'End your session. Say what you did and what the next agent should do first.',
-    { summary: line, next: line },
-    ['summary']
-  ),
-]
+const MOST = 500
 
 export function open(path, name, readMap) {
   const store = new Store(path)
@@ -116,49 +38,47 @@ export function open(path, name, readMap) {
     return `${agent ? nameOf(agent) : task.agent} works on it (${agent ? presenceOf(agent) : 'unknown'}${seen}).`
   }
   const view = (data) => store.view(data)
+  const about = async (project, task, nodes = []) =>
+    context(project, { task, nodes }, await readMap([...(task?.nodes ?? []), ...nodes]))
 
   const calls = {
     project_start({ role, doing }) {
       store.change((data) => me.join(data, { role, text: doing }))
-      return briefing(store.read(), me)
+      const answer = briefing(store.read(), me)
+      me.since = new Date().toISOString()
+      return answer
     },
 
-    async project_context({ task, nodes }) {
+    project_context({ task, nodes }) {
       if (!task && !nodes?.length) throw Error('Name a task or some nodes.')
       const project = store.read()
-      const item = task && taskIn(project, task)
-      return context(project, { task: item, nodes }, await readMap([...(item?.nodes ?? []), ...(nodes ?? [])]))
+      return about(project, task && taskIn(project, task), nodes)
     },
 
     project_list({ part, id, where = {}, text = '', task, node, after }) {
       const words = text.toLowerCase()
-      const entries = store
-        .read()
-        .list(part)
-        .filter((entry) => id === undefined || entry.id === id)
-        .filter((entry) => Object.entries(where).every(([key, value]) => entry[key] === value))
-        .filter((entry) => !task || entry.tasks?.includes(task))
-        .filter(
-          (entry) => !node || (part === 'nodes' ? [entry.id] : (entry.nodes ?? [])).some((at) => covers(node, at))
-        )
-        .filter((entry) => !words || JSON.stringify(entry).toLowerCase().includes(words))
-      return page(entries, after)
+      const project = store.read()
+      const found = (part ? [part] : Object.keys(sections)).flatMap((section) =>
+        project
+          .list(section)
+          .filter((entry) => id === undefined || entry.id === id)
+          .filter((entry) => Object.entries(where).every(([key, value]) => entry[key] === value))
+          .filter((entry) => !task || entry.tasks?.includes(task))
+          .filter((entry) => !node || symbolsOf(section, entry).some((at) => covers(node, at)))
+          .filter((entry) => !words || JSON.stringify(entry).toLowerCase().includes(words))
+          .map((entry) => (part ? entry : { part: section, ...entry }))
+      )
+      return page(found, after)
     },
 
-    project_save({ part, id, fields }) {
-      if (['agents', 'sessions'].includes(part))
-        throw Error(`The tools fill in ${part}. Use project_start and project_end.`)
-      if (part === 'nodes' && !id) throw Error('Use the ID of the symbol in the code map as id.')
-      return me.change((data, project) => {
-        if (part === 'tasks') {
-          if ('claimed_at' in fields || 'agent' in fields) throw Error('Use task_claim to take a task.')
-          if (project.get('tasks', id) && 'status' in fields) throw Error('Use task_report to change the status.')
-          if (fields.status === 'doing') throw Error('Add the task first, then use task_claim.')
-        }
-        const entry = put(data, part, id, fields, me.id)
-        verify(data, part, entry)
-        if (part === 'tasks' && fields.status === 'done') finish(view(data), entry.id)
-        return { saved: short(entry) }
+    project_save({ part, id, fields, entries }) {
+      if (entries ? part || fields : !part || !fields) throw Error('Pass either part and fields, or entries.')
+      if (entries && (!entries.length || entries.length > MOST)) throw Error(`Pass 1 to ${MOST} entries.`)
+      return me.change((data) => {
+        const saved = save(data, view, me.id, entries ?? [{ part, id, fields }])
+        if (!entries) return { saved: short(saved[0].entry) }
+        const answer = saved.map(({ part, entry }) => (entry.id ? part + ' ' + entry.id : part))
+        return { saved: answer, next: nextStep(view(data), me.id) }
       })
     },
 
@@ -169,13 +89,19 @@ export function open(path, name, readMap) {
       })
     },
 
-    task_claim({ id, node, take_over }) {
-      return me.change((data, project) => {
+    async task_claim({ id, node, take_over }) {
+      const claimed = me.change((data, project) => {
+        const mine =
+          id === undefined && project.list('tasks').find((task) => task.agent === me.id && task.status === 'doing')
+        if (mine)
+          throw Error(
+            `You still work on ${mine.id} "${nameOf(mine)}". Finish it, give it back with status todo, or name the task you want.`
+          )
         const within = (task) => !node || task.nodes?.some((part) => covers(node, part))
         const task = id === undefined ? readyTasks(project).find(within) : taskIn(project, id)
         if (!task)
           throw Error(
-            `No task is ready${node ? ' in ' + node : ''}. Use project_check to see what holds them back.`
+            `No task is ready${node ? ' in ' + node : ''}. ${node ? '' : nextStep(project, me.id)}`.trim()
           )
         if (!take_over) {
           const holder = heldByOther(project, task)
@@ -185,17 +111,26 @@ export function open(path, name, readMap) {
         const reasons = waitsFor(project, task)
         if (reasons.length) throw Error('This task cannot start yet. ' + reasons.join(' '))
         const again = task.status === 'doing' && task.agent === me.id
+        settleReason(
+          data,
+          data.tasks.find((entry) => entry.id === task.id),
+          me.id
+        )
         const claimed_at = again ? undefined : new Date().toISOString()
         put(data, 'tasks', task.id, { status: 'doing', agent: me.id, claimed_at })
         me.touch(data, task.id)
-        return {
-          claimed: short({ ...task, status: 'doing', agent: me.id }),
-          next: 'Read project_context for this task.',
-        }
+        return task.id
       })
+      const project = store.read()
+      const { task, ...rest } = await about(project, taskIn(project, claimed))
+      return {
+        claimed: task,
+        next: 'Work within what follows. Report steps, evidence and notes with task_report.',
+        ...rest,
+      }
     },
 
-    task_report({ id, status, steps = [], evidence = [] }) {
+    task_report({ id, status, reason, steps = [], evidence = [], notes = [] }) {
       return me.change((data, project) => {
         const task = taskIn(project, id)
         const holder = heldByOther(project, task)
@@ -205,33 +140,67 @@ export function open(path, name, readMap) {
           if (!list[number - 1]) throw Error(`Task ${id} has ${list.length} steps, but not number ${number}.`)
           list[number - 1].done = true
         }
-        for (const item of evidence)
-          verify(data, 'evidence', put(data, 'evidence', undefined, { ...item, tasks: [id] }, me.id))
+        for (const [part, items] of Object.entries({ evidence, notes }))
+          for (const item of items) verify(data, part, put(data, part, undefined, { ...item, tasks: [id] }, me.id))
         const before = new Set(readyTasks(project).map((entry) => entry.id))
-        const fields = { status, steps: steps.length ? list : undefined }
+        const back = status === 'todo' && task.status !== 'todo'
+        const about = openAbout(project, 'tasks', id)
+        const known = !!(reason ?? task.reason) || about.issues.length + about.discussions.length > 0
+        if ((back && !reason) || (status === 'blocked' && !known))
+          throw Error('Say in reason why it cannot be finished now, so that the next agent knows.')
+        if (['done', 'review'].includes(status))
+          settleReason(
+            data,
+            data.tasks.find((entry) => entry.id === id),
+            me.id
+          )
+        const fields = { status, reason, steps: steps.length ? list : undefined }
+        if (back) Object.assign(fields, { agent: null, claimed_at: null })
         // Work that starts without a claim still belongs to somebody.
         if (status === 'doing' && task.status !== 'doing')
           Object.assign(fields, { agent: me.id, claimed_at: new Date().toISOString() })
         put(data, 'tasks', id, fields)
         me.touch(data, id)
         const after = view(data)
-        if (status === 'done') finish(after, id)
+        if (status === 'done') finish(after, 'tasks', id)
         const now = after.get('tasks', id)
-        const gates = gatesAfter(after, now.stage).filter(
-          (gate) => stateOf(after, gate, { stage: now.stage }) !== 'passed'
-        )
+        const phase = treeOf(after).phaseOf.get(id)
+        const gates = phase
+          ? gatesAfter(after, phase).filter((gate) => stateOf(after, gate, { phase }) !== 'passed')
+          : []
         return {
           task: short(now),
           ...(status !== 'done' && { missing: missingFor(after, now) }),
           now_ready: readyTasks(after)
             .filter((entry) => !before.has(entry.id))
             .map(({ id, title }) => ({ id, title })),
-          ...(status === 'done' && now.stage && gates.length && { stage_gates: gates.map(short) }),
+          ...(status === 'done' && gates.length > 0 && { phase_gates: gates.map(short) }),
+          ...(evidence.some((item) => item.result === 'failed') && {
+            failed:
+              'If you give up on this way, save a note of the kind tried with the reason. If it is a defect, save an issue.',
+          }),
+          ...(status === 'blocked' &&
+            !about.discussions.length && {
+              discuss: 'Open a discussion about it with discuss: what you tried, and what you propose.',
+            }),
+          next: nextStep(after, me.id),
         }
       })
     },
 
-    project_check: () => ({ attention: problemsOf(store.read()) }),
+    discuss(given) {
+      return me.change((data) => {
+        const { discussion, ...rest } = discuss(data, view, me.id, given)
+        for (const id of discussion.tasks ?? []) me.touch(data, id)
+        const { messages = [], ...entry } = short(discussion)
+        return { discussion: { ...entry, messages: messages.length }, ...rest, next: nextStep(view(data), me.id) }
+      })
+    },
+
+    project_check() {
+      const project = store.read()
+      return { next: nextStep(project, me.id), attention: problemsOf(project), gaps: gapsOf(project) }
+    },
 
     project_end({ summary, next }) {
       const answer = me.change((data) => {
@@ -243,10 +212,12 @@ export function open(path, name, readMap) {
       return answer
     },
   }
-
-  function finish(project, id) {
-    const missing = missingFor(project, taskIn(project, id))
-    if (missing.length) throw Error('This task is not done yet. ' + missing.join(' '))
+  return {
+    call: (tool, args) => calls[tool](args),
+    direction() {
+      const project = store.read()
+      return directive(project, me.who(project.list('agents')))
+    },
+    close: () => me.leave(),
   }
-  return { call: (name, args) => calls[name](args), close: () => me.leave() }
 }

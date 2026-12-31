@@ -208,20 +208,20 @@ async function launch() {
     const answer = await dialog.showMessageBox(window, {
       type: 'question',
       title: 'Read-only agent access',
-      message: 'Allow a coding agent to query this map for 15 minutes?',
+      message: 'Allow a coding agent to query this map?',
       detail:
         'The agent can read symbol IDs, names and relationships, also after this file changes. Its model may send data off device. Each client needs approval. Close the map or revoke access at any time.',
-      buttons: ['Cancel', 'Allow access'],
+      buttons: ['Cancel', 'For 15 minutes', 'Until I revoke it'],
       defaultId: 0,
       cancelId: 0,
     })
-    if (answer.response !== 1 || active !== current || sharing) return
-    const grant = await share(current, window, () => {
-      if (sharing === grant) {
-        revoke()
-        send(snapshot())
-      }
-    })
+    if (!answer.response || active !== current || sharing) return
+    const expire = () => {
+      if (sharing !== grant) return
+      revoke()
+      send(snapshot())
+    }
+    const grant = await share(current, window, answer.response === 1 ? expire : undefined)
     if (active !== current || sharing) {
       grant.close()
       return
@@ -234,7 +234,8 @@ async function launch() {
       detail:
         'Command: node\nArgument: ' +
         client +
-        '\n\nKeep this window open until setup is complete. Access expires in 15 minutes.',
+        '\n\nKeep this window open until setup is complete. ' +
+        (answer.response === 1 ? 'Access expires in 15 minutes.' : 'Access ends when you press Revoke.'),
     })
   })
   await window.loadURL(page)

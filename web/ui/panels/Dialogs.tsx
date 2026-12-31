@@ -46,7 +46,7 @@ function SearchPanel({ m }: { m: MapState }) {
       : []),
     { label: 'Filter relationships', run: () => m.setOverlay('filters') },
     {
-      label: 'Toggle structure',
+      label: 'Toggle symbols',
       run: () => {
         m.showTree(!m.tree)
         m.setOverlay('')

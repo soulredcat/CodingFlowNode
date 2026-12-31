@@ -37,7 +37,18 @@ export type Meta = {
   producer?: string
 }
 export type Query = {
-  op: 'search' | 'children' | 'entry' | 'detail' | 'neighbors' | 'focus' | 'full' | 'impact' | 'trace' | 'parents'
+  op:
+    | 'search'
+    | 'children'
+    | 'entry'
+    | 'detail'
+    | 'neighbors'
+    | 'focus'
+    | 'full'
+    | 'impact'
+    | 'trace'
+    | 'parents'
+    | 'structure'
   id?: string
   planned?: boolean
   exact?: boolean
@@ -68,6 +79,8 @@ export type Answer = {
   hidden?: Record<string, number>
   // All callers of an impact, the distance of the last one, and how many share each distance of this page.
   reach?: { total: number; furthest: number; counts: Record<string, number> }
+  // The folders, files and other symbols inside each part of a structure.
+  inside?: Record<string, [number, number, number]>
 }
 export type Session = {
   id: string

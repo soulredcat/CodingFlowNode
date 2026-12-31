@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { Store } from '../desktop/bridge/project/store.mjs'
 import { agent, folder } from './agent.mjs'
@@ -50,10 +51,10 @@ test('work waits for what it needs, and done needs evidence for every gate', asy
   await me.save('roadmap', { title: 'Cart' })
   await me.save('roadmap', { title: 'Payment' })
   await me.save('gates', { title: 'Tests pass' })
-  await me.save('gates', { title: 'Load test', applies: 'stage', stage: 'stage1' })
-  await me.save('tasks', { title: 'Total', stage: 'stage1', steps: [{ text: 'Write' }, { text: 'Test' }] })
-  await me.save('tasks', { title: 'Discount', stage: 'stage1', needs: ['task1'] })
-  await me.save('tasks', { title: 'Pay', stage: 'stage2' })
+  await me.save('gates', { title: 'Load test', applies: 'phase', phase: 'phase1' })
+  await me.save('tasks', { title: 'Total', phase: 'phase1', steps: [{ text: 'Write' }, { text: 'Test' }] })
+  await me.save('tasks', { title: 'Discount', phase: 'phase1', needs: ['task1'] })
+  await me.save('tasks', { title: 'Pay', phase: 'phase2' })
   await assert.rejects(me.call('task_claim', { id: 'task2' }), /Total/)
   await assert.rejects(me.call('task_claim', { id: 'task3' }), /cannot start yet/)
   await me.call('task_claim', { id: 'task1' })
@@ -69,9 +70,9 @@ test('work waits for what it needs, and done needs evidence for every gate', asy
   assert.deepEqual(report.now_ready, [{ id: 'task2', title: 'Discount' }])
   await me.call('task_claim')
   const last = await me.call('task_report', { id: 'task2', status: 'done', evidence: passed })
-  assert.equal(last.stage_gates[0].id, 'gate2')
+  assert.equal(last.phase_gates[0].id, 'gate2')
   await assert.rejects(me.call('task_claim', { id: 'task3' }), /Load test/)
-  await me.save('evidence', { title: '900 requests', result: 'passed', gate: 'gate2', stage: 'stage1' })
+  await me.save('evidence', { title: '900 requests', result: 'passed', gate: 'gate2', phase: 'phase1' })
   assert.equal((await me.call('task_claim')).claimed.id, 'task3')
 })
 
@@ -113,6 +114,20 @@ test('a file that somebody else edits is respected', async (t) => {
   await assert.rejects(me.call('project_list', { part: 'tasks' }))
 })
 
+test('a change waits until another one is finished', async (t) => {
+  const file = join(folder(t), 'shop.project.json')
+  const me = await agent(t, file)
+  writeFileSync(file + '.lock', 'somebody else')
+  let saved = false
+  const change = me.save('notes', { title: 'Later' }).then(() => (saved = true))
+  await new Promise((ok) => setTimeout(ok, 300))
+  assert.equal(saved, false)
+  assert.equal(readFileSync(file + '.lock', 'utf8'), 'somebody else')
+  rmSync(file + '.lock')
+  await change
+  assert.equal(existsSync(file + '.lock'), false)
+})
+
 test('a lock that was left behind does not stop the others', async (t) => {
   const { file, me } = await start(t)
   writeFileSync(file + '.lock', 'gone')
@@ -138,7 +153,8 @@ test('a session leaves its result for the next one', async (t) => {
   // A client that is stopped leaves as well.
   await later.end('SIGTERM')
   assert.ok(read(file).agents[0].left_at)
-  assert.equal(read(file).sessions.length, 2)
+  // It only looked around, so there is no session to remember.
+  assert.equal(read(file).sessions.length, 1)
   assert.ok(read(file).sessions.every((session) => session.ended_at && session.tasks?.length !== 0))
 })
 
@@ -164,6 +180,10 @@ test('an agent gets what matters for its symbols and no more', async (t) => {
   assert.ok(JSON.stringify(found).length < 24000)
   // The folder of one app limits what an agent takes.
   assert.equal((await me.call('task_claim', { node: 'app' })).claimed.title, 'Icons')
+  // One task at a time, so that nothing stays half done.
+  await assert.rejects(me.call('task_claim'), /still work on task2 "Icons"/)
+  await assert.rejects(me.call('task_report', { id: 'task2', status: 'todo' }), /Say in reason/)
+  await me.call('task_report', { id: 'task2', status: 'todo', reason: 'The designer is away' })
   await assert.rejects(me.call('task_claim', { node: 'web' }), /No task is ready in web/)
   const pages = await me.call('project_list', { part: 'decisions' })
   assert.equal(pages.total, 80)
@@ -207,4 +227,15 @@ test('a change that lost its lock starts again from the latest version', (t) => 
     ['memory1', 'slow']
   )
   assert.deepEqual(readdirSync(join(file, '..')), ['shop.project.json'])
+})
+
+test('the direction prints without a session, for hooks and scripts', async (t) => {
+  const file = join(folder(t), 'shop.project.json')
+  writeFileSync(file, JSON.stringify({ version: 1, project: 'Shop', goals: [{ id: 'g', title: 'Sell' }] }))
+  const before = readFileSync(file, 'utf8')
+  const run = spawnSync(process.execPath, ['desktop/bridge/client.cjs', file, '--brief'], { encoding: 'utf8' })
+  assert.equal(run.status, 0)
+  assert.match(run.stdout, /^Project: Shop\nGoals: Sell/)
+  assert.match(run.stdout, /\nNext: /)
+  assert.equal(readFileSync(file, 'utf8'), before)
 })

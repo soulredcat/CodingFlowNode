@@ -62,7 +62,7 @@ export function usePage(source: Source, query?: Query) {
   }
 }
 export type View = {
-  // The project mode shows a page and one of its entries. The map keeps its place meanwhile.
+  // The other tabs show a page and one of its entries. The map keeps its place meanwhile.
   page: Page
   entry: string
   // Limits the project mode to one part of the map.
@@ -180,7 +180,10 @@ export function useMap(session: Session, source: Source, file?: ProjectSource) {
   const fresh = useFresh(source, result.key, result.loaded, graph)
   const lost = useRepair({ source, view, graph, symbol, pinned, setPinned, update, showProject })
   // The project mode opens where it was left.
-  const lastPage = history.views.slice(0, history.position + 1).findLast(({ page }) => page)?.page ?? 'overview'
+  const lastPage =
+    history.views
+      .slice(0, history.position + 1)
+      .findLast(({ page }) => page && !['structure', 'todo'].includes(page))?.page ?? 'overview'
   const openEntry = (section: Section, id: string, stay = false) => {
     update({ page: stay ? view.page : section, entry: keyOf(section, id) }, stay && !!view.page)
     showInspector(true)

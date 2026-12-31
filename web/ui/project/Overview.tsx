@@ -1,15 +1,18 @@
 import { ArrowRight, TriangleAlert } from 'lucide-react'
+import { gapsOf } from '../../../desktop/bridge/project/direction.mjs'
 import {
   presenceOf,
   problemsOf,
   progressOf,
   readyTasks,
-  stageState,
+  phaseState,
 } from '../../../desktop/bridge/project/rules.mjs'
+import { tasksOf, treeOf } from '../../../desktop/bridge/project/tree.mjs'
 import type { MapState } from '../../domain/useMap'
 import { plural } from '../../domain/model'
 import { ago, keyOf, type Page, type Project, type Section } from '../../domain/work'
 import { Bar, Chip, Line, nameOf } from './bits'
+import { Direction, Gaps } from './Direction'
 
 function Panel({
   title,
@@ -74,9 +77,10 @@ function Parts({ m, project }: { m: MapState; project: Project }) {
 }
 
 export function Overview({ m, project, scoped, now }: Props) {
-  const progress = progressOf(project, scoped.list('tasks'))
-  const goals = project.list('goals').filter((goal) => !goal.parent)
-  const stages = project.list('roadmap')
+  const gaps = scoped === project ? gapsOf(project).length : 0
+  const { phases: outline } = treeOf(project)
+  const phases = outline.order.filter((phase) => !outline.places.get(phase.id)!.depth)
+  const shown = new Set(scoped.list('tasks').map((task) => task.id))
   const doing = scoped.list('tasks').filter((task) => task.status === 'doing')
   const own = (section: Section, id: string) => scoped.list(section).some((entry) => entry.id === id)
   const ready = readyTasks(project).filter((task) => own('tasks', task.id))
@@ -89,32 +93,19 @@ export function Overview({ m, project, scoped, now }: Props) {
     .toReversed()
   return (
     <div className="overview">
-      <section className="panel lead">
-        {project.summary && <p>{project.summary}</p>}
-        {goals.map((goal) => (
-          <Line key={goal.id} m={m} section="goals" entry={goal} now={now} />
-        ))}
-        {!goals.length && <p className="none">No goal recorded yet.</p>}
-        <div className="total">
-          <strong>{progress.total ? Math.round((100 * progress.done) / progress.total) : 0}%</strong>
-          <Bar {...progress} />
-          <small>
-            {progress.done} of {progress.total} tasks done · {progress.proven} with passed evidence
-          </small>
-        </div>
-      </section>
-      {stages.length > 0 && (
-        <ol className="stages">
-          {stages.map((stage) => {
-            const tasks = scoped.list('tasks').filter((task) => task.stage === stage.id)
-            const state = stageState(project, stage.id)
+      <Direction m={m} project={project} scoped={scoped} now={now} />
+      {phases.length > 0 && (
+        <ol className="phases">
+          {phases.map((phase) => {
+            const tasks = tasksOf(project, phase.id).filter((task) => shown.has(task.id))
+            const state = phaseState(project, phase.id)
             return (
-              <li key={stage.id} data-state={state}>
+              <li key={phase.id} data-state={state}>
                 <button
-                  aria-current={m.view.entry === keyOf('roadmap', stage.id) || undefined}
-                  onClick={() => m.openEntry('roadmap', stage.id, true)}
+                  aria-current={m.view.entry === keyOf('roadmap', phase.id) || undefined}
+                  onClick={() => m.openEntry('roadmap', phase.id, true)}
                 >
-                  <b>{nameOf(stage)}</b>
+                  <b>{nameOf(phase)}</b>
                   <Bar {...progressOf(project, tasks)} />
                   <Chip state={state} />
                 </button>
@@ -125,6 +116,12 @@ export function Overview({ m, project, scoped, now }: Props) {
       )}
       {scoped === project && m.work.parts.length > 1 && <Parts m={m} project={project} />}
       <div className="columns">
+        {gaps > 0 && (
+          <Panel m={m} title="Unclear direction" count={gaps}>
+            <Gaps m={m} project={project} now={now} />
+            {gaps > 8 && <p className="none">{gaps - 8} more</p>}
+          </Panel>
+        )}
         <Panel m={m} title="In progress" count={doing.length} page="tasks">
           {doing.map((task) => (
             <Line key={task.id} m={m} section="tasks" entry={task} now={now} plain />

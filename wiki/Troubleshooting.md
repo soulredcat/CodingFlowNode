@@ -17,6 +17,7 @@
 | tasks "task4": status must be one of … | An entry of the project file has a wrong value. The message names the part, the entry and the field. |
 | The last good version is shown | The project file cannot be read right now. Correct it, and the view continues. |
 | Reader requires Linux Landlock ABI 4 | Use kernel 6.7 or newer with Landlock enabled. |
+| This task cannot start yet | Another task or gate comes first. The message names it, and the **Todo** tab shows it under the task. |
 | No recorded route in this direction | Press **Reverse** or allow more types under **Filters**. |
 | Partial result | The answer was too large. Use fewer steps or filters, or read the lists in the details panel. |
 | This result is incomplete | The search for callers took too long. Choose a smaller distance or fewer relationship types. |
@@ -35,7 +36,7 @@
 
 **The app uses the processor while I only look at a map.** The moving beads need a little power all the time. Pause them next to the zoom controls.
 
-**The Project view stays empty.** The project file has to lie next to the map, with the same name and the ending `.project.json`. See [Work with agents](Work-with-agents.md#set-up).
+**The Todo and Project tabs stay empty.** The project file has to lie next to the map, with the same name and the ending `.project.json`. See [Work with agents](Work-with-agents.md#set-up).
 
 **An agent does not see the project tools.** Check that the second argument in its MCP settings is the full path of the project file, and start the agent again.
 
@@ -49,7 +50,7 @@
 | **Ctrl+K** | Search. Start with `>` for commands. |
 | **Alt+←**, **Alt+→** | Previous and next view |
 | **Esc** | Close a window |
-| **↑ ↓ ← →**, **Home**, **End**, **Enter** | Move through the structure panel |
+| **↑ ↓ ← →**, **Home**, **End**, **Enter** | Move through the **Symbols** panel or the **Structure** tab |
 
 On the map or full map, after you reach it with **Tab**:
 

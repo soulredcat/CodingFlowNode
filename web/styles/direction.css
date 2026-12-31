@@ -1,0 +1,62 @@
+.next {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: var(--selected);
+}
+.next svg.lucide {
+  flex: none;
+  width: 18px;
+  margin-top: 1px;
+  color: var(--accent);
+}
+.next p {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.next b {
+  margin-right: 8px;
+  color: var(--accent);
+}
+.mention,
+.related .mention {
+  display: inline;
+  width: auto;
+  margin: 0;
+  font-size: inherit;
+  min-height: 0;
+  padding: 0;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.goal .steps {
+  margin: 0 0 6px 33px;
+}
+.limits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 6px 2px;
+}
+.limits h3 {
+  margin-right: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.limits button {
+  min-height: 26px;
+  padding: 2px 9px;
+  font-size: 12px;
+  text-align: left;
+  border: 1px solid var(--line);
+}
+.limits svg.lucide {
+  width: 13px;
+  color: var(--muted);
+}

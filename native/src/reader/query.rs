@@ -1,6 +1,7 @@
 use super::full::full;
 use super::impact::{Reach, impact};
 use super::overview::overview;
+use super::structure::structure;
 use super::trace::trace;
 use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, Row, params};
@@ -22,8 +23,14 @@ pub struct Query {
     pub depth: usize,
     pub target: String,
     pub after: String,
-    // Bytes for one page of an impact, for readers with less space.
+    // Bytes for one page of a list, for readers with less space.
     pub room: usize,
+}
+
+impl Query {
+    pub fn space(&self) -> usize {
+        if self.room == 0 { 320000 } else { self.room.min(320000) }
+    }
 }
 
 #[derive(Serialize, Default)]
@@ -49,9 +56,12 @@ pub struct Answer {
     pub hidden: HashMap<String, usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reach: Option<Reach>,
+    // The folders, files and other symbols inside each part of a structure.
+    #[serde(skip_serializing_if = "HashMap::is_empty")]
+    pub inside: HashMap<String, [usize; 3]>,
 }
 
-fn node(row: &Row) -> rusqlite::Result<Value> {
+pub fn node(row: &Row) -> rusqlite::Result<Value> {
     let text: String = row.get("data")?;
     let mut item: Value = serde_json::from_str(&text).map_err(|_| rusqlite::Error::InvalidQuery)?;
     if !item.is_object()
@@ -70,7 +80,8 @@ fn node(row: &Row) -> rusqlite::Result<Value> {
     Ok(item)
 }
 
-const FIELDS: &str = "n.*, EXISTS(SELECT 1 FROM nodes c WHERE c.parent=n.id AND c.planned<=?1) AS has_child";
+pub const FIELDS: &str =
+    "n.*, EXISTS(SELECT 1 FROM nodes c WHERE c.parent=n.id AND c.planned<=?1) AS has_child";
 
 pub fn get(db: &Connection, id: &str, planned: bool) -> Result<Value> {
     Ok(db
@@ -123,7 +134,7 @@ fn listing(db: &Connection, q: &Query) -> Result<Answer> {
         let mut rows = stmt.query(params![q.planned, arg, cursor.1, cursor.2, end])?;
         let mut size = 0;
         while let Some(row) = rows.next()? {
-            if answer.nodes.len() >= 50 || size >= 320000 {
+            if answer.nodes.len() >= 50 || size >= q.space() {
                 answer.more = serde_json::to_string(&cursor)?;
                 return Ok(answer);
             }
@@ -176,7 +187,7 @@ fn adjacent(db: &Connection, q: &Query, id: &str, inbound: bool, after: &str) ->
     let mut result = Answer::default();
     let mut size = 0;
     while let Some(row) = rows.next()? {
-        if result.edges.len() == 50 || size > 320000 {
+        if result.edges.len() == 50 || size > q.space() {
             result.more = serde_json::to_string(&key)?;
             break;
         }
@@ -290,6 +301,7 @@ pub fn run(db: &Connection, q: Query) -> Result<Answer> {
         "focus" if q.id.is_empty() || container(&get(db, &q.id, q.planned)?) => overview(db, &q),
         "focus" => walk(db, &q),
         "full" => full(db, &q),
+        "structure" => structure(db, &q),
         "impact" => impact(db, &q),
         "trace" => trace(db, &q),
         _ => bail!("Unknown operation"),

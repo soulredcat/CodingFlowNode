@@ -1,4 +1,5 @@
 import {
+  Ban,
   BookOpen,
   Bot,
   Boxes,
@@ -12,16 +13,21 @@ import {
   Landmark,
   ListChecks,
   Map as Route,
+  MessageSquareQuote,
+  MessagesSquare,
+  NotebookPen,
   ShieldCheck,
   type LucideIcon,
 } from 'lucide-react'
 import { nameOf } from '../../../desktop/bridge/project/schema.mjs'
-import { presenceOf, stageState } from '../../../desktop/bridge/project/rules.mjs'
+import { presenceOf, phaseState } from '../../../desktop/bridge/project/rules.mjs'
 import type { MapState } from '../../domain/useMap'
 import { ago, keyOf, type Entry, type Project, type Section } from '../../domain/work'
 
 export const icons: Record<Section, LucideIcon> = {
   goals: Flag,
+  limits: Ban,
+  requests: MessageSquareQuote,
   roadmap: Route,
   tasks: ListChecks,
   issues: Bug,
@@ -31,6 +37,8 @@ export const icons: Record<Section, LucideIcon> = {
   architecture: Landmark,
   nodes: Boxes,
   decisions: BookOpen,
+  discussions: MessagesSquare,
+  notes: NotebookPen,
   memory: Brain,
   info: Info,
   agents: Bot,
@@ -38,6 +46,8 @@ export const icons: Record<Section, LucideIcon> = {
 }
 export const titles: Record<Section, string> = {
   goals: 'Goals',
+  limits: 'Limits',
+  requests: 'Requests',
   roadmap: 'Roadmap',
   tasks: 'Tasks',
   issues: 'Issues',
@@ -47,6 +57,8 @@ export const titles: Record<Section, string> = {
   architecture: 'Architecture',
   nodes: 'Nodes',
   decisions: 'Decisions',
+  discussions: 'Discussions',
+  notes: 'Notes',
   memory: 'Memory',
   info: 'Project info',
   agents: 'Agents',
@@ -74,6 +86,12 @@ const tones: Record<string, string> = {
   Kept: 'mint',
   Broken: 'rose',
   'Gate closed': 'amber',
+  'Did not work': 'rose',
+  Settled: 'mint',
+  Proposal: 'violet',
+  Objection: 'rose',
+  Agreement: 'mint',
+  Finding: 'blue',
 }
 const words: Record<string, string> = {
   todo: 'To do',
@@ -83,6 +101,7 @@ const words: Record<string, string> = {
   debt: 'Technical debt',
   missing: 'Not on the map',
   unknown: 'Not checked',
+  tried: 'Did not work',
 }
 export const wordFor = (state: string) => words[state] ?? state[0].toUpperCase() + state.slice(1)
 
@@ -99,7 +118,7 @@ export function Chip({ state }: { state: string }) {
 export function stateOf(m: MapState, project: Project, section: Section, entry: Entry, now: number) {
   switch (section) {
     case 'roadmap':
-      return stageState(project, entry.id)
+      return phaseState(project, entry.id)
     case 'agents':
       return presenceOf(entry, now)
     case 'sessions':
@@ -110,8 +129,10 @@ export function stateOf(m: MapState, project: Project, section: Section, entry: 
       return entry.level
     case 'info':
       return entry.kind
+    case 'notes':
+      return entry.kind === 'note' ? undefined : entry.kind
     case 'gates':
-      return entry.applies === 'stage' ? 'for a stage' : 'for a task'
+      return entry.applies === 'phase' ? 'for a phase' : 'for a task'
     case 'architecture':
       return entry.from && entry.to ? (m.work.boundaries.get(entry.id)?.state ?? 'unknown') : undefined
     case 'nodes':

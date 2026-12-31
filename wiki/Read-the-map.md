@@ -6,9 +6,11 @@
 
 | Area | Use it to |
 |---|---|
-| **Structure**, left | Browse folders, files and symbols. **Start here** jumps to the entry point of the program. |
+| **Symbols**, left | Browse folders, files and symbols. **Start here** jumps to the entry point of the program. |
 | **Map**, center | See the focus and everything connected to it. |
 | **Symbol details**, right | Read the summary, signature and location, and list callers and calls. |
+
+The tabs at the top switch between four views of the same project: **Nodes** is this map, [Structure](#structure-of-folders-and-files) shows folders and files, and **Todo** and **Project** show [the work of your agents](Work-with-agents.md).
 
 The two panel buttons next to **Map | Full map | Table** and **Filters** hide and show the side panels. The sun or moon at the top right switches between the dark and light theme.
 
@@ -16,7 +18,7 @@ The two panel buttons next to **Map | Full map | Table** and **Filters** hide an
 
 ## Overview of a project, folder or file
 
-Choose a folder, file or class to see what is inside it and how the parts depend on each other. The boxes button at the top of **Structure** does the same for the whole project. A map without an entry point opens there.
+Choose a folder, file or class to see what is inside it and how the parts depend on each other. The boxes button at the top of **Symbols** does the same for the whole project. A map without an entry point opens there.
 
 ![The parts of a folder and their links](images/overview.png)
 
@@ -36,10 +38,24 @@ Click a box to look inside it. **Go to parent** in the details takes you one lev
 - From far away, links between two parts are combined into one thicker line. They split up as you zoom in.
 - Hover over a tile to bring out its own links: blue for what uses it, green for what it uses.
 - Click a tile to select it and see its details. Double-click it to open it on the normal map, or double-click an area to zoom to it.
-- Pick a symbol in the search or under **Structure** and the map flies there. **Alt+←** flies back.
+- Pick a symbol in the search or under **Symbols** and the map flies there. **Alt+←** flies back.
 - Click a name in the legend to highlight that part. **Group by** switches between groups and folders.
 
 Very large projects show up to 3,000 symbols, starting from the outside. A `+25 more` tile counts what did not fit. Click it, or choose **Full map of this part** in the details of a folder, to open just that part.
+
+## Structure of folders and files
+
+The **Structure** tab shows how the project is organized: folders first, then files, then the symbols inside them. It grows to the right, as deep as your folders go.
+
+![Folders and files as connected boxes, with counts, tasks and issues](images/structure.png)
+
+- Each box counts everything inside it, at any depth.
+- Click a box to open it and see its details. Click it again to close it. The arrow opens and closes it without changing the details.
+- **Next level** opens every folder in view. Files stay closed until you click them.
+- Drag the empty space or scroll to move around, and use the buttons at the bottom left to change the size.
+- With a [project file](Work-with-agents.md), blue numbers count the tasks in progress and red ones the open issues.
+
+The selected box is also the focus of the **Nodes** tab, so you can switch between both at any time.
 
 ## Boxes
 

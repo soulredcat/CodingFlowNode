@@ -3,11 +3,16 @@ import { useState } from 'react'
 import type { MapState } from '../../domain/useMap'
 
 const instructions = `This project is planned with the codingflownode tools.
-- Call project_start before you work, and read what the last session left for you.
-- Take work with task_claim and read project_context for the task before you change code.
-- Report with task_report. Add evidence such as test results and commits.
-- Record goals, decisions, rules, issues and lasting knowledge with project_save.
+- Call project_start before you work. Follow its next step, and stay within the goals, limits and rules.
+- Save what the owner asks for as a request, in their exact words, before you work on it.
+- Take work with task_claim. It returns everything recorded about the task, also what failed before.
+- Report with task_report: steps, evidence such as test results and commits, and notes about what you tried,
+  found out or need an answer to.
+- Record problems as issues with their cause and fix, and decisions with their reason, with project_save.
 - Call project_end before you stop.`
+
+// Paths can hold spaces.
+const quote = (word: string) => (/^[\w@%+=:,./-]+$/.test(word) ? word : "'" + word.replaceAll("'", "'\\''") + "'")
 
 function Snippet({ title, text, fail }: { title: string; text: string; fail: (e: unknown) => void }) {
   const [copied, setCopied] = useState(false)
@@ -48,6 +53,11 @@ export function Setup({ m, open, fail }: { m: MapState; open: () => void; fail: 
         fail={fail}
       />
       <Snippet title="2. Put this into AGENTS.md or CLAUDE.md" text={instructions} fail={fail} />
+      <Snippet
+        title="3. Optional: print the direction in a hook at the start of a session"
+        text={[command.command, ...command.args, '--brief'].map(quote).join(' ')}
+        fail={fail}
+      />
       <p>
         All agents write to <b>{name}</b>
         {file?.setup ? ', next to the map. This page follows the file.' : '.'}

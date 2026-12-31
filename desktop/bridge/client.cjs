@@ -2,6 +2,7 @@
 // An MCP server for coding agents. It asks the open app about its code map. With the path of a map or a project
 // file it also manages the goals, tasks and notes of that project, for which the app does not have to run.
 //   cfn-mcp [path] [--as name]
+//   cfn-mcp <path> --brief      print the direction of the project and stop, for hooks and scripts
 const { connect } = require('node:net')
 const { homedir } = require('node:os')
 const { join } = require('node:path')
@@ -12,6 +13,7 @@ const capabilities = { tools: {} }
 const versions = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const args = process.argv.slice(2)
 const as = args.includes('--as') ? args.splice(args.indexOf('--as'), 2)[1] : undefined
+const brief = args.includes('--brief') && !!args.splice(args.indexOf('--brief'), 1)
 const string = { type: 'string' }
 const fields = {
   handle: string,
@@ -49,9 +51,9 @@ const mapTools = [
   tool('neighbors', 'Read incoming or outgoing call records.', ['handle', 'id', 'direction'], ['after', 'exact']),
   tool(
     'trace_path',
-    'Find the shortest directed call path between two symbols.',
+    'Find the shortest directed call path between two symbols. Each step names the links that lead to it. Pass more as after.',
     ['handle', 'id', 'target'],
-    ['exact']
+    ['exact', 'after']
   ),
   tool(
     'impact',
@@ -67,10 +69,21 @@ let project
 async function projectTools() {
   if (!args[0]) return
   if (!project) {
-    const { open, tools } = await import('./project/tools.mjs')
+    const { open } = await import('./project/tools.mjs')
+    const { tools } = await import('./project/spec.mjs')
     project = { ...open(args[0], name, readMap), tools }
   }
   return project
+}
+
+// Clients hand this to the model before it does anything, so the direction is known without a call.
+async function direction() {
+  const use = 'Call project_start before you work on this project, and project_end at the end.'
+  try {
+    return (await projectTools()).direction() + '\n' + use
+  } catch (error) {
+    return use + ' ' + error.message
+  }
 }
 
 // The links around some symbols, once the user has approved access to the open map.
@@ -141,9 +154,7 @@ async function route({ method, params }) {
       serverInfo,
       capabilities,
       protocolVersion: versions.includes(params.protocolVersion) ? params.protocolVersion : versions[1],
-      ...(args[0] && {
-        instructions: 'Call project_start before you work on this project, and project_end at the end.',
-      }),
+      ...(args[0] && { instructions: await direction() }),
     }
   }
   if (method === 'server/discover') return { serverInfo, capabilities, protocolVersions: versions }
@@ -165,11 +176,11 @@ async function route({ method, params }) {
       }
     try {
       const data = await request(params.name, given)
+      if (data.error) return failed(data.error)
       handle = data.handle ?? handle
       return {
         content: [{ type: 'text', text: JSON.stringify(data) }],
         structuredContent: data,
-        isError: !!data.error,
       }
     } catch {
       return failed('Open CodingFlowNode, verify a map and enable agent access.')
@@ -185,10 +196,12 @@ function leave() {
   }
 }
 async function main() {
+  if (brief) return console.log(await direction())
   for await (const line of createInterface({ input: process.stdin })) {
     let id = null
     try {
-      if (Buffer.byteLength(line) > 16384) throw Error()
+      // A whole plan can arrive in one call.
+      if (Buffer.byteLength(line) > 1024 * 1024) throw Error()
       const message = JSON.parse(line)
       if (message.id === undefined) continue
       id = message.id

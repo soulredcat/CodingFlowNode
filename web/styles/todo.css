@@ -1,0 +1,180 @@
+.modes button span {
+  white-space: nowrap;
+}
+@media (max-width: 1000px) {
+  .modes button span {
+    display: none;
+  }
+}
+.toolbar .toggle small {
+  margin-left: 6px;
+  color: inherit;
+  opacity: 0.75;
+}
+.outline {
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 1px 8px 1px 0;
+  border-radius: 8px;
+}
+.item:hover {
+  background: var(--surface2);
+}
+.item[aria-current] {
+  background: var(--selected);
+}
+.item[data-section='roadmap'] {
+  min-height: 40px;
+}
+.item[data-level='1']:not(:first-child) {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.item .fold {
+  flex: none;
+  width: 26px;
+  min-height: 28px;
+  padding: 0;
+  justify-content: center;
+}
+.item .fold:disabled {
+  opacity: 0;
+}
+.item .fold svg.lucide {
+  width: 16px;
+}
+.item .name {
+  flex: 1;
+  min-width: 90px;
+  min-height: 32px;
+  padding: 3px 4px;
+  gap: 9px;
+  text-align: left;
+  background: none;
+}
+.item .name > svg.lucide {
+  flex: none;
+  width: 16px;
+  color: var(--muted);
+}
+.item .name i {
+  flex: none;
+  width: auto;
+  height: auto;
+  min-width: 20px;
+  margin: 0;
+  background: none;
+  font: 500 12px var(--mono);
+  color: var(--muted);
+}
+.item .name span {
+  min-width: 0;
+}
+.item b,
+.item .why {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.item b {
+  font-size: 13.5px;
+  font-weight: 550;
+}
+.item[data-section='roadmap'] b {
+  font-size: 14.5px;
+  font-weight: 650;
+}
+.item[data-state='done'] b {
+  color: var(--sub);
+}
+.item .why {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.item[data-state='blocked'] .why {
+  color: var(--route-rose);
+}
+.item .talk {
+  flex: none;
+  gap: 5px;
+  min-height: 26px;
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--tone, var(--route-amber));
+}
+.item .talk svg.lucide {
+  width: 15px;
+}
+.item .inside {
+  flex: none;
+  white-space: nowrap;
+}
+.item .done {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  width: 132px;
+}
+.item .done .bar {
+  flex: 1;
+  min-width: 24px;
+}
+.item .done small {
+  min-width: 34px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.outline + button {
+  margin-top: 10px;
+}
+.thread {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.thread li {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface2);
+}
+.thread small {
+  display: flex;
+  flex-wrap: wrap;
+  white-space: nowrap;
+  align-items: center;
+  gap: 7px;
+}
+.thread small b {
+  font-family: inherit;
+  color: var(--route-blue);
+}
+.thread .outcome {
+  border-color: var(--mint);
+}
+.thread .outcome b {
+  color: var(--mint);
+}
+@media (max-width: 880px) {
+  .item .inside,
+  .item .person {
+    display: none;
+  }
+  .item .done {
+    width: 80px;
+  }
+}

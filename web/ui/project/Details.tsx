@@ -3,15 +3,16 @@ import { sections } from '../../../desktop/bridge/project/schema.mjs'
 import {
   gatesAfter,
   gatesOf,
-  missingFor,
   proofOf,
-  progressOf,
+  phaseProgress,
   stateOf as gateState,
-  waitsFor,
 } from '../../../desktop/bridge/project/rules.mjs'
+import { openAbout, reasonsFor } from '../../../desktop/bridge/project/reasons.mjs'
 import { proof } from '../../domain/model'
 import type { MapState } from '../../domain/useMap'
 import { ago, keyOf, namedBy, parts, splitKey, type Entry, type Project, type Section } from '../../domain/work'
+import { Named } from './Direction'
+import { Thread } from './Thread'
 import { Bar, Chip, EntryLink, icons, nameOf, NodeLink, stateOf, titles } from './bits'
 
 type Props = { m: MapState; project: Project; now: number }
@@ -79,8 +80,12 @@ function Latest({ m, project, scoped, now }: PanelProps) {
   )
 }
 
+const inner: Partial<Record<Section, string>> = { tasks: 'Subtasks', roadmap: 'Sub-phases', goals: 'Sub-goals' }
 const labels: Record<string, string> = {
   why: 'Why',
+  cause: 'Cause',
+  fix: 'What fixed it',
+  answer: 'Answer',
   next: 'Next',
   check: 'Check',
   ref: 'Reference',
@@ -90,15 +95,16 @@ const labels: Record<string, string> = {
   nodes: 'On the map',
   parent: 'Part of',
   needs: 'Needs',
-  stage: 'Stage',
+  phase: 'Phase',
   goal: 'Goal',
   gate: 'Gate',
   agent: 'Agent',
   replaces: 'Replaces',
   tasks: 'Tasks',
+  issues: 'Issues',
 }
 // What the panel shows in its own way.
-const apart = ['title', 'text', 'from', 'to']
+const apart = ['title', 'text', 'from', 'to', 'reason', 'outcome', 'messages']
 
 function Whole({ m, project, section, entry, now }: Props & { section: Section; entry: Entry }) {
   const Icon = icons[section]
@@ -124,7 +130,8 @@ function Whole({ m, project, section, entry, now }: Props & { section: Section; 
       </div>
       {section === 'nodes' && <NodeLink m={m} id={entry.id} />}
       {section === 'tasks' && <TaskState m={m} project={project} task={entry} now={now} />}
-      {section === 'roadmap' && <StageState m={m} project={project} stage={entry} now={now} />}
+      {section === 'roadmap' && <PhaseState m={m} project={project} phase={entry} now={now} />}
+      {section === 'discussions' && <Thread project={project} entry={entry} now={now} />}
       {section === 'architecture' && <BoundaryState m={m} rule={entry} />}
       {fields.map(([key, kind]) => {
         const value = entry[key as keyof Entry]
@@ -177,7 +184,11 @@ function Whole({ m, project, section, entry, now }: Props & { section: Section; 
       })}
       {!!entry.tags?.length && <p className="tags">{entry.tags.map((tag) => '#' + tag).join(' ')}</p>}
       {[...users].map(([part, list]) => (
-        <Block key={part} title={part === section ? 'Named by' : titles[part]} count={list.length}>
+        <Block
+          key={part}
+          title={part === section ? (inner[part] ?? 'Named by') : titles[part]}
+          count={list.length}
+        >
           {list
             .slice(-20)
             .toReversed()
@@ -197,13 +208,10 @@ function Whole({ m, project, section, entry, now }: Props & { section: Section; 
 
 function TaskState({ m, project, task, now }: Props & { task: Entry }) {
   const gates = gatesOf(project, task)
-  const waits = task.status === 'todo' ? waitsFor(project, task) : []
-  const missing = task.status === 'doing' || task.status === 'review' ? missingFor(project, task) : []
   const proven = task.status === 'done' && proofOf(project, task)
   return (
     <>
-      {waits.length > 0 && <Reasons title="Waits for" reasons={waits} />}
-      {missing.length > 0 && <Reasons title="Before it is done" reasons={missing} />}
+      <Open m={m} project={project} section="tasks" entry={task} now={now} />
       {proven && (
         <p className="verdict" data-tone={proven === 'proven' ? 'mint' : proven === 'failed' ? 'rose' : 'amber'}>
           {proven === 'proven'
@@ -228,12 +236,9 @@ function TaskState({ m, project, task, now }: Props & { task: Entry }) {
   )
 }
 
-function StageState({ m, project, stage }: Props & { stage: Entry }) {
-  const progress = progressOf(
-    project,
-    project.list('tasks').filter((task) => task.stage === stage.id)
-  )
-  const gates = gatesAfter(project, stage.id).filter((gate) => !gate.stage)
+function PhaseState({ m, project, phase, now }: Props & { phase: Entry }) {
+  const progress = phaseProgress(project, phase.id)
+  const gates = gatesAfter(project, phase.id).filter((gate) => !gate.phase)
   return (
     <>
       <div className="total">
@@ -242,12 +247,13 @@ function StageState({ m, project, stage }: Props & { stage: Entry }) {
           {progress.done} of {progress.total} tasks done · {progress.proven} with passed evidence
         </small>
       </div>
+      <Open m={m} project={project} section="roadmap" entry={phase} now={now} />
       {gates.length > 0 && (
-        <Block title="Gates of every stage">
+        <Block title="Gates of every outermost phase">
           {gates.map((gate) => (
             <button key={gate.id} className="entry-link" onClick={() => m.openEntry('gates', gate.id, true)}>
               <span>{nameOf(gate)}</span>
-              <Chip state={gateState(project, gate, { stage: stage.id })} />
+              <Chip state={gateState(project, gate, { phase: phase.id })} />
             </button>
           ))}
         </Block>
@@ -287,12 +293,30 @@ function BoundaryState({ m, rule }: { m: MapState; rule: Entry }) {
   )
 }
 
-const Reasons = ({ title, reasons }: { title: string; reasons: string[] }) => (
-  <Block title={title}>
-    <ul className="reasons">
-      {reasons.map((reason) => (
-        <li key={reason}>{reason}</li>
+// Why a phase or a task is not finished, and what agents say about it.
+function Open({ m, project, section, entry, now }: Props & { section: 'tasks' | 'roadmap'; entry: Entry }) {
+  const reasons = reasonsFor(project, section, entry)
+  const { discussions } = openAbout(project, section === 'tasks' ? 'tasks' : 'phase', entry.id)
+  if (!reasons.length) return null
+  return (
+    <>
+      <Block title="Not finished, because">
+        <ul className="reasons">
+          {reasons.map((reason) => (
+            <li key={reason}>
+              <span>
+                <Named m={m} project={project} text={reason} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Block>
+      {discussions.map((talk) => (
+        <Block key={talk.id} title="Discussion">
+          <EntryLink m={m} section="discussions" entry={talk} now={now} />
+          <Thread project={project} entry={talk} now={now} />
+        </Block>
       ))}
-    </ul>
-  </Block>
-)
+    </>
+  )
+}

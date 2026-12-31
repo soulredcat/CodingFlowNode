@@ -1,6 +1,7 @@
 // The parts of a project file. The app, the checks and the tools for agents all follow this list, so a new part or
 // field only has to be added here. A field is one of
 //   line, text, time, words, steps   a short text, a long text, a date, a list of texts, a list with check marks
+//   messages                         what several agents wrote to each other
 //   node, nodes                      symbols of the code map
 //   @part, @part*                    one or several entries of another part
 //   [a, b, c]                        one of these words, the first is assumed when it is missing
@@ -10,20 +11,39 @@ export const sections = {
     about: 'What the project should achieve. A sub-goal names its parent.',
     fields: { title: 'line', text: 'text', status: ['open', 'done'], parent: '@goals', criteria: 'steps' },
   },
+  limits: {
+    one: 'limit',
+    about: 'What the project deliberately is not or does not do, and why. Nobody starts work on it.',
+    fields: { title: 'line', text: 'text' },
+  },
+  requests: {
+    one: 'request',
+    about: 'What the owner asked for, with their exact words in text. A goal or tasks answer it.',
+    fields: {
+      title: 'line',
+      text: 'text',
+      status: ['open', 'done', 'dropped'],
+      goal: '@goals',
+      tasks: '@tasks*',
+    },
+  },
   roadmap: {
-    one: 'stage',
-    about: 'The stages of the work, in order. Their state follows from their tasks and gates.',
-    fields: { title: 'line', text: 'text', goal: '@goals' },
+    one: 'phase',
+    about:
+      'The phases of the work, in order. A sub-phase names its parent, as deep as needed. Their state follows from their tasks, sub-phases and gates. A reason says why one is still open when its tasks do not show it.',
+    fields: { title: 'line', text: 'text', parent: '@roadmap', goal: '@goals', reason: 'text' },
   },
   tasks: {
     one: 'task',
-    about: 'Work to do. A subtask names its parent, and needs lists what has to be done first.',
+    about:
+      'Work to do. A subtask names its parent, as deep as needed. What has to be done first goes into needs. A reason says why a task is blocked or was given back.',
     fields: {
       title: 'line',
       text: 'text',
       status: ['todo', 'doing', 'review', 'blocked', 'done'],
+      reason: 'text',
       priority: ['normal', 'high', 'low'],
-      stage: '@roadmap',
+      phase: '@roadmap',
       parent: '@tasks',
       needs: '@tasks*',
       steps: 'steps',
@@ -34,13 +54,15 @@ export const sections = {
   },
   issues: {
     one: 'issue',
-    about: 'Bugs, blockers, regressions and technical debt.',
+    about: 'Bugs, blockers, regressions, technical debt and risks, with their cause and what fixed them.',
     fields: {
       title: 'line',
       text: 'text',
-      kind: ['bug', 'blocker', 'regression', 'debt'],
+      kind: ['bug', 'blocker', 'regression', 'debt', 'risk'],
       status: ['open', 'fixed', 'closed'],
       severity: ['normal', 'high', 'low'],
+      cause: 'text',
+      fix: 'text',
       tasks: '@tasks*',
       nodes: 'nodes',
     },
@@ -48,13 +70,13 @@ export const sections = {
   gates: {
     one: 'gate',
     about:
-      'Checks that need passed evidence. A task gate holds back "done", a stage gate holds back the next stage. Without a stage or tasks it applies to all.',
+      'Checks that need passed evidence. A task gate holds back "done", a phase gate holds back the next phase. Without a phase or tasks a task gate applies to every task, and a phase gate to every outermost phase.',
     fields: {
       title: 'line',
       text: 'text',
-      applies: ['task', 'stage'],
+      applies: ['task', 'phase'],
       check: 'line',
-      stage: '@roadmap',
+      phase: '@roadmap',
       tasks: '@tasks*',
     },
   },
@@ -69,7 +91,8 @@ export const sections = {
       ref: 'line',
       gate: '@gates',
       tasks: '@tasks*',
-      stage: '@roadmap',
+      issues: '@issues*',
+      phase: '@roadmap',
       nodes: 'nodes',
     },
   },
@@ -98,6 +121,35 @@ export const sections = {
       status: ['accepted', 'proposed', 'replaced'],
       replaces: '@decisions',
       tasks: '@tasks*',
+      nodes: 'nodes',
+    },
+  },
+  notes: {
+    one: 'note',
+    about:
+      'What happened during the work. The kind tried is an attempt that failed, with the reason, so that nobody repeats it.',
+    fields: {
+      title: 'line',
+      text: 'text',
+      kind: ['note', 'tried', 'finding'],
+      tasks: '@tasks*',
+      issues: '@issues*',
+      nodes: 'nodes',
+    },
+  },
+  discussions: {
+    one: 'discussion',
+    about:
+      'Questions and blockers that agents solve together. Each one stays open until it has an outcome. The tool discuss writes them.',
+    fields: {
+      title: 'line',
+      text: 'text',
+      status: ['open', 'settled'],
+      outcome: 'text',
+      messages: 'messages',
+      phase: '@roadmap',
+      tasks: '@tasks*',
+      issues: '@issues*',
       nodes: 'nodes',
     },
   },
@@ -131,6 +183,12 @@ const lengths = { line: 300, text: 16000, id: 2048 }
 
 const isText = (value, most) => typeof value === 'string' && value.trim().length > 0 && value.length <= most
 const isList = (value, test) => Array.isArray(value) && value.length <= 1000 && value.every(test)
+export const stances = ['comment', 'proposal', 'objection', 'agreement']
+const isMessage = ({ text, by, at, kind } = {}) =>
+  isText(text, 4000) &&
+  (by === undefined || isText(by, lengths.id)) &&
+  (at === undefined || !isNaN(Date.parse(at))) &&
+  (kind === undefined || stances.includes(kind))
 const isStep = (step) => isText(step?.text, 1000) && (step.done === undefined || typeof step.done === 'boolean')
 
 // What is wrong with a value, in words that tell the writer how to fix it.
@@ -142,6 +200,8 @@ function fault(kind, value) {
     return isText(value, 40) && !isNaN(Date.parse(value)) ? '' : 'must be a date such as 2026-01-31T09:30:00Z'
   if (kind === 'steps')
     return isList(value, isStep) ? '' : 'must be a list of {"text": "…", "done": true or false}'
+  if (kind === 'messages')
+    return isList(value, isMessage) ? '' : `must be a list of {"text", "by", "at", "kind": ${stances.join('|')}}`
   if (kind === 'words' || kind === 'nodes' || kind.endsWith('*'))
     return isList(value, (item) => isText(item, lengths.id)) ? '' : 'must be a list of texts'
   return isText(value, lengths.id) ? '' : 'must be the ID of one entry'
@@ -165,11 +225,13 @@ export function check(section, entry, strict = false) {
 
 /**
  * @typedef {{ text: string, done?: boolean }} Step
+ * @typedef {{ text: string, by?: string, at?: string, kind?: string }} Message
  * @typedef {keyof typeof sections} Section
  * @typedef {{
  *   id: string, title?: string, text?: string, status?: string, kind?: string, priority?: string, severity?: string,
- *   level?: string, result?: string, applies?: string, parent?: string, goal?: string, stage?: string, gate?: string,
+ *   level?: string, result?: string, applies?: string, parent?: string, goal?: string, phase?: string, gate?: string,
  *   agent?: string, replaces?: string, by?: string, needs?: string[], tasks?: string[], nodes?: string[],
+ *   issues?: string[], cause?: string, fix?: string, reason?: string, outcome?: string, messages?: Message[],
  *   tags?: string[], steps?: Step[], criteria?: Step[], check?: string, ref?: string, why?: string, next?: string,
  *   role?: string, from?: string, to?: string, created_at?: string, updated_at?: string, claimed_at?: string,
  *   seen_at?: string, left_at?: string, ended_at?: string

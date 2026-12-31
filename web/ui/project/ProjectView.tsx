@@ -1,18 +1,19 @@
-import { AlertCircle, LayoutDashboard, PanelLeft, PanelRight, Plug, Search } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { LayoutDashboard, PanelLeft, PanelRight, Plug, Search } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { sections } from '../../../desktop/bridge/project/schema.mjs'
 import type { MapState } from '../../domain/useMap'
-import { useNow, type Entry, type Page, type Project, type Section } from '../../domain/work'
+import { useNow, type Page, type Project, type Section } from '../../domain/work'
 import { icons, titles } from './bits'
 import { Details } from './Details'
 import { Overview } from './Overview'
 import { Part } from './Pages'
+import { PartSelect, Trouble, useScope, Welcome } from './scope'
 import { Setup } from './Setup'
 
 const groups: [string, Section[]][] = [
-  ['Plan', ['goals', 'roadmap', 'tasks', 'issues']],
+  ['Plan', ['goals', 'limits', 'requests', 'roadmap', 'tasks', 'issues']],
   ['Quality', ['gates', 'evidence', 'rules', 'architecture']],
-  ['Knowledge', ['info', 'nodes', 'decisions', 'memory']],
+  ['Knowledge', ['info', 'nodes', 'decisions', 'discussions', 'notes', 'memory']],
   ['Team', ['agents', 'sessions']],
 ]
 
@@ -47,8 +48,8 @@ function Menu({ m, project, close }: { m: MapState; project?: Project; close: ()
 }
 
 export function ProjectView({ m, open, fail }: Props) {
-  const { project, error, file } = m.work
-  const page = m.view.page as Exclude<Page, ''>
+  const { project } = m.work
+  const page = m.view.page as Exclude<Page, '' | 'structure' | 'todo'>
   const now = useNow()
   const [filter, setFilter] = useState('')
   const [listed, setListed] = useState(false)
@@ -59,18 +60,8 @@ export function ProjectView({ m, open, fail }: Props) {
     setFilter('')
     setSetup(false)
   }, [page])
-  const { parts, within } = m.work
-  const part = parts.some(({ id }) => id === m.view.part) ? m.view.part : ''
-  // The same project with the entries of one part only.
-  const scoped = useMemo(
-    (): Project | undefined =>
-      project && part
-        ? { ...project, list: (section) => project.list(section).filter((entry) => within(part, section, entry)) }
-        : project,
-    [project, part, within]
-  )
+  const { scoped } = useScope(m)
   const words = filter.trim().toLowerCase()
-  const matches = (entry: Entry) => !words || JSON.stringify(entry).toLowerCase().includes(words)
   return (
     <main className="workspace">
       {menu && <Menu m={m} project={scoped} close={() => showMenu(false)} />}
@@ -90,20 +81,7 @@ export function ProjectView({ m, open, fail }: Props) {
               </button>
             </div>
           )}
-          {parts.length > 1 && (
-            <select
-              aria-label="Part of the map"
-              value={part}
-              onChange={(e) => m.update({ part: e.target.value, entry: '' })}
-            >
-              <option value="">All parts</option>
-              {parts.map(({ id, label }) => (
-                <option key={id} value={id}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          )}
+          <PartSelect m={m} />
           <div className="spacer" />
           {project && page !== 'overview' && (
             <label className="filter">
@@ -127,23 +105,10 @@ export function ProjectView({ m, open, fail }: Props) {
           </button>
         </div>
         <div className="page">
-          {error && (
-            <div className="notice" role="alert">
-              <AlertCircle />
-              {file?.name}: {error}
-              {project && ' The last good version is shown.'}
-            </div>
-          )}
+          <Trouble m={m} />
           {setup && <Setup m={m} open={open} fail={fail} />}
           {!project || !scoped ? (
-            <div className="welcome">
-              <h2>Plan this project with your coding agents</h2>
-              <p>
-                Goals, roadmap, tasks, gates, decisions and memory in one file that every agent shares. Agents take
-                tasks without getting in each other's way, and you see here who does what.
-              </p>
-              <Setup m={m} open={open} fail={fail} />
-            </div>
+            <Welcome m={m} open={open} fail={fail} />
           ) : page === 'overview' ? (
             <Overview m={m} project={project} scoped={scoped} now={now} />
           ) : (
@@ -155,7 +120,7 @@ export function ProjectView({ m, open, fail }: Props) {
                 scoped={scoped}
                 section={page}
                 now={now}
-                matches={matches}
+                words={words}
                 listed={listed}
               />
             </>

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { parse, sections } from '../../desktop/bridge/project/schema.mjs'
 import type { Entry, Project, Section } from '../../desktop/bridge/project/schema.mjs'
-import { links } from '../../desktop/bridge/project/rules.mjs'
+import { links, symbolsOf } from '../../desktop/bridge/project/rules.mjs'
 import { unavailable, type ProjectSource, type Relation, type Source } from './model'
 
 export type { Entry, Project, Section }
-export type Page = '' | 'overview' | Section
+// The tabs beside the map, and the pages of the project tab.
+export type Page = '' | 'structure' | 'todo' | 'overview' | Section
 export const parts = Object.keys(sections) as Section[]
 export const keyOf = (section: Section, id: string) => section + ' ' + id
 export const splitKey = (key: string) => {
@@ -123,13 +124,6 @@ function useChanged(project?: Project) {
 }
 
 export type Part = { id: string; label: string }
-// The symbols that an entry is about.
-const symbolsOf = (section: Section, entry: Entry) =>
-  section === 'nodes'
-    ? [entry.id]
-    : section === 'architecture'
-      ? [entry.from, entry.to].filter((id) => !!id).map(String)
-      : (entry.nodes ?? [])
 
 // The largest parts of the map that the project names, such as the apps of a repository. A folder that holds all of
 // them says nothing, so the levels that they have in common are skipped.

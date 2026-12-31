@@ -204,12 +204,12 @@ export function Tree({ m }: { m: MapState }) {
   return (
     <aside className="tree">
       <div className="row">
-        <h2>Structure</h2>
+        <h2>Symbols</h2>
         <div className="spacer" />
         <button title="Project overview" aria-pressed={m.view.mode === 'project'} onClick={() => m.showProject()}>
           <Boxes />
         </button>
-        <button title="Hide structure" onClick={() => m.showTree(false)}>
+        <button title="Hide symbols" onClick={() => m.showTree(false)}>
           <PanelLeftClose />
         </button>
       </div>

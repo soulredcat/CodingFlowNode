@@ -201,7 +201,7 @@ header .toggle b {
     color-mix(in srgb, var(--mint) 35%, var(--panel)) 3px 6px
   );
 }
-.stages {
+.phases {
   display: flex;
   gap: 8px;
   margin: 0;
@@ -210,11 +210,11 @@ header .toggle b {
   list-style: none;
   scrollbar-width: thin;
 }
-.stages li {
+.phases li {
   flex: 1 0 170px;
   min-width: 0;
 }
-.stages button {
+.phases button {
   display: grid;
   gap: 8px;
   width: 100%;
@@ -225,27 +225,27 @@ header .toggle b {
   border-radius: 10px;
   background: var(--panel);
 }
-.stages .chip {
+.phases .chip {
   justify-self: start;
 }
-.stages b {
+.phases b {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.stages [data-state='active'] button {
+.phases [data-state='active'] button {
   border-top-color: var(--route-blue);
 }
-.stages [data-state='gate'] button {
+.phases [data-state='gate'] button {
   border-top-color: var(--route-amber);
 }
-.stages [data-state='done'] button {
+.phases [data-state='done'] button {
   border-top-color: var(--mint);
 }
-.stages [aria-current],
+.phases [aria-current],
 .board [aria-current],
 .page .line[aria-current],
-.stage[aria-current] {
+.phase[aria-current] {
   border-color: var(--accent);
   background: var(--selected);
 }
@@ -292,78 +292,9 @@ header .toggle b {
   align-items: center;
   gap: 4px 9px;
 }
-.roadmap,
 .list {
   display: grid;
   gap: 2px;
-}
-.roadmap {
-  gap: 14px;
-}
-.roadmap section {
-  padding: 5px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
-}
-.roadmap section > h3 {
-  padding: 8px 9px;
-}
-.stage {
-  width: 100%;
-  gap: 12px;
-  text-align: left;
-  border: 1px solid transparent;
-}
-.stage i {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 25px;
-  height: 25px;
-  margin: 0;
-  border-radius: 50%;
-  font-style: normal;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--sub);
-  background: var(--surface2);
-}
-[data-state='done'] > .stage i {
-  color: var(--ink);
-  background: var(--mint);
-}
-.stage > span:nth-of-type(1) {
-  flex: 1;
-  min-width: 0;
-}
-.stage b {
-  font-size: 15px;
-}
-.stage small {
-  display: block;
-}
-.stage .bar {
-  width: 150px;
-}
-.gate {
-  width: 100%;
-  margin-top: 3px;
-  padding: 5px 11px;
-  font-size: 13px;
-  text-align: left;
-  border-top: 1px dashed var(--outline);
-  border-radius: 0 0 8px 8px;
-}
-.gate > span:first-child {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.gate .chip {
-  margin-left: auto;
 }
 @media (min-width: 880px) {
   .menu.tree {
@@ -377,8 +308,5 @@ header .toggle b {
   }
   .toolbar .filter input {
     width: 90px;
-  }
-  .stage .bar {
-    display: none;
   }
 }
