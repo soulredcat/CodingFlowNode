@@ -22,6 +22,10 @@ pub fn build(dir: &Path, data: Value) -> PathBuf {
 
 #[cfg(target_os = "linux")]
 pub fn read(path: &Path, query: Value) -> Value {
+    ask(path, query)["result"].clone()
+}
+#[cfg(target_os = "linux")]
+pub fn ask(path: &Path, query: Value) -> Value {
     let mut p = tool().arg("read").arg(path).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     writeln!(p.stdin.take().unwrap(), "{}", json!({"seq":1,"query":query})).unwrap();
     let result = p.wait_with_output().unwrap();
@@ -31,6 +35,5 @@ pub fn read(path: &Path, query: Value) -> Value {
         .lines()
         .map(|l| serde_json::from_str::<Value>(l).unwrap())
         .find(|v| v["seq"] == 1)
-        .unwrap()["result"]
-        .clone()
+        .unwrap()
 }

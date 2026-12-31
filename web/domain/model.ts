@@ -68,19 +68,25 @@ export type Answer = {
 }
 export type Session = {
   id: string
+  // Whether the map changes together with its file.
+  follows: boolean
+  // Counts the versions of the file since it was opened. The time belongs to the last change.
+  version: number
+  updated?: number
   name: string
   meta: Meta
   audit: 'checking' | 'verified' | 'preview'
   sharing?: boolean
 }
 export type SessionEvent = { map: Session | null; error?: string; loading?: boolean }
+// What both readers answer when a symbol is missing or hidden.
+export const unavailable = 'Symbol unavailable in this scope.'
 export type Source = (q: Query, signal?: AbortSignal) => Promise<Answer>
 export interface Desktop {
   subscribe(fn: (e: SessionEvent) => void): () => void
   open(): Promise<void>
   drop(file: File): Promise<void>
   close(): Promise<void>
-  reload(): Promise<void>
   share(id: string): Promise<void>
   query(id: string, q: Query, ticket: string): Promise<Answer>
   cancel(id: string, ticket: string): Promise<void>
@@ -115,6 +121,9 @@ export const nativeSource =
     signal?.addEventListener('abort', cancel, { once: true })
     try {
       return await window.desktop!.query(id, q, ticket)
+    } catch (error) {
+      // Electron puts the name of its channel in front.
+      throw Error(String((error as Error).message).replace(/^Error invoking [^:]*: (?:Error: )?/, ''))
     } finally {
       signal?.removeEventListener('abort', cancel)
     }

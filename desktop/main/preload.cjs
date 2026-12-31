@@ -13,7 +13,6 @@ contextBridge.exposeInMainWorld('desktop', {
     if (path) return invoke('drop', path)
   },
   close: () => invoke('close-map'),
-  reload: () => invoke('reload'),
   share: (id) => invoke('share', id),
   query: (id, query, ticket) => invoke('query', id, query, ticket),
   cancel: (id, ticket) => invoke('cancel', id, ticket),

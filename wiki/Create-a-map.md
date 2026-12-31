@@ -30,7 +30,13 @@ A map is a JSON file that lists boxes (`nodes`) and lines (`edges`). Anything th
 }
 ```
 
-## Turn it into a desktop map
+## Open it
+
+Choose the JSON file in the desktop app or the browser preview. Write the same file again whenever the code changes, and [the open map follows](Install-and-open.md#when-the-file-changes). Writing to another name first and then renaming it avoids half-written versions.
+
+## Pack a large map
+
+A packed `.cfn` map opens at once at any size and is easy to copy to another computer.
 
 ```bash
 cfn-pack price-bot.json price-bot.cfn
@@ -44,11 +50,9 @@ cfn-pack check price-bot.cfn
 | The source folder, after `npm run build` | `target/release/cfn-pack` |
 | The installed app | `/opt/CodingFlowNode/resources/bin/cfn-pack` |
 
-The browser preview opens the JSON file directly.
-
 ### From a SCIP index
 
-`cfn-pack index.scip project.cfn` converts an index made by a [SCIP](https://github.com/sourcegraph/scip) tool, up to 256 MiB. SCIP records references and does not prove that one function calls another, so these maps show every relationship type instead of only calls.
+The desktop app opens `.scip` files, and `cfn-pack index.scip project.cfn` packs them. They are made by a [SCIP](https://github.com/sourcegraph/scip) tool, up to 256 MiB. SCIP records references and does not prove that one function calls another, so these maps show every relationship type instead of only calls.
 
 ## Fields
 

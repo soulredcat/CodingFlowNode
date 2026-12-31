@@ -1,5 +1,5 @@
 import { useReactFlow, type Viewport } from '@xyflow/react'
-import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
 import type { MapState } from '../../domain/useMap'
 import type { SymbolNode } from '../../domain/model'
 import { titleWidth, type Scene } from './layout'
@@ -93,6 +93,13 @@ export function useKeys(m: MapState, scene: Scene, { selected, open, hover }: Lo
     attempt(30)
     return () => cancelAnimationFrame(frame)
   }, [])
+
+  // Another version of the file can put a different card into the same element.
+  useLayoutEffect(() => {
+    const active = document.activeElement
+    if (!box.current?.contains(active) || !places.some(({ key }) => key === last)) return
+    if (active?.closest<HTMLElement>('[data-key]')?.dataset.key !== last) go(last)
+  }, [m.graph])
 
   const placeOf = (event: { target: EventTarget }) => {
     const key = (event.target as Element).closest<HTMLElement>('[data-key]')?.dataset.key

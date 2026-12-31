@@ -5,7 +5,7 @@ mod query;
 mod trace;
 mod tree;
 
-use crate::{companions, open, parallel::cores, stamp, storage};
+use crate::{companions, open, parallel::cores, sandbox, stamp, storage};
 use anyhow::{Result, ensure};
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -23,39 +23,9 @@ fn cancelled() -> bool {
     seq > 0 && CANCELLED.load(Ordering::Acquire) == seq
 }
 
-#[cfg(target_os = "linux")]
-fn isolate(path: &Path) -> Result<()> {
-    use landlock::{
-        ABI, Access, AccessFs, AccessNet, PathBeneath, PathFd, Ruleset, RulesetAttr, RulesetCreatedAttr,
-        RulesetStatus,
-    };
-    let access = Ruleset::default()
-        .handle_access(AccessFs::from_all(ABI::V4))?
-        .handle_access(AccessNet::from_all(ABI::V4))?
-        .create()?
-        .add_rule(PathBeneath::new(PathFd::new(path)?, AccessFs::ReadFile))?
-        .restrict_self()?;
-    ensure!(access.ruleset == RulesetStatus::FullyEnforced, "Reader requires Linux Landlock ABI 4");
-    // Every thread would otherwise reserve its own large block of addresses.
-    #[cfg(target_env = "gnu")]
-    // SAFETY: mallopt only changes a setting of the allocator.
-    unsafe {
-        libc::mallopt(libc::M_ARENA_MAX, 4)
-    };
-    let limit = libc::rlimit { rlim_cur: 1024 * 1024 * 1024, rlim_max: 1024 * 1024 * 1024 };
-    // SAFETY: setrlimit reads a valid, initialized limit for this child only.
-    ensure!(unsafe { libc::setrlimit(libc::RLIMIT_AS, &limit) } == 0, "Reader memory limit unavailable");
-    Ok(())
-}
-
-#[cfg(not(target_os = "linux"))]
-fn isolate(_: &Path) -> Result<()> {
-    anyhow::bail!("Reader isolation is currently supported on Linux only")
-}
-
 pub fn serve(path: &Path) -> Result<()> {
     let initial = stamp(path)?;
-    isolate(path)?;
+    sandbox::reader(path)?;
     let mut db = open(path)?;
     let meta = storage::metadata(&db)?;
     ensure!(initial == stamp(path)?, "Map changed");
@@ -112,8 +82,11 @@ pub fn serve(path: &Path) -> Result<()> {
                 {
                     anyhow::bail!("Map storage unavailable")
                 }
-                json!({"seq":seq,"error":"Query unavailable. Check the scope or narrow the search."})
-                    .to_string()
+                let reason = match err.downcast_ref() {
+                    Some(rusqlite::Error::QueryReturnedNoRows) => "Symbol unavailable in this scope.",
+                    _ => "Query unavailable. Check the scope or narrow the search.",
+                };
+                json!({"seq":seq,"error":reason}).to_string()
             }
         };
         ensure!(response.len() <= 524288, "Response exceeds limit");

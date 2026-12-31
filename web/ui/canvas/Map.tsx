@@ -12,6 +12,7 @@ import { Link } from './Link'
 import { Flow, useFlow } from './flow/Flow'
 import { AreaBox } from './nodes/AreaBox'
 import { Card, FoldedCard } from './nodes/Card'
+import { useSteady } from './steady'
 import { usual, Zoom } from './Zoom'
 
 const types = { card: Card, folded: FoldedCard, area: AreaBox }
@@ -61,7 +62,7 @@ export const MapCanvas = ({ m }: { m: MapState }) => (
 )
 
 function Canvas({ m }: { m: MapState }) {
-  const { graph, view, routes, colorBy, grouping, closed, setClosed } = m
+  const { graph, fresh, view, routes, colorBy, grouping, closed, setClosed } = m
   const tints = m.tints.levels
   const [highlight, setHighlight] = useState('')
   const [hovered, setHovered] = useState('')
@@ -94,9 +95,26 @@ function Canvas({ m }: { m: MapState }) {
   }
   const { stop, props } = useKeys(m, scene, { selected: selectedId, open, hover })
   const { nodes, edges } = useMemo(
-    () => paint(scene, routes, { mode: colorBy, selected: selectedId, highlight, hovered, stop, tints, toggle }),
-    [scene, routes, colorBy, selectedId, highlight, hovered, stop, tints, toggle]
+    () =>
+      paint(scene, routes, {
+        mode: colorBy,
+        selected: selectedId,
+        highlight,
+        hovered,
+        stop,
+        tints,
+        toggle,
+        fresh,
+      }),
+    [scene, routes, colorBy, selectedId, highlight, hovered, stop, tints, toggle, fresh]
   )
+  const places = useMemo(
+    () => new Map(scene.cards.map(({ id, x, y }) => [id, { x, y, width: scene.width, height: scene.size }])),
+    [scene]
+  )
+  useSteady({ version: graph, nodes, places }, selectedId, usual, props.ref)
+  // The note about a link belongs to the version of the file it came from.
+  useEffect(() => setSelected(null), [graph])
   const labels = new Map(graph.nodes.map((n) => [n.id, n.label]))
   const pairs = new Set(selected?.relations.map((e) => e.from + '\n' + e.to))
   return (
@@ -110,7 +128,7 @@ function Canvas({ m }: { m: MapState }) {
           edgeTypes={linkTypes}
           fitView
           fitViewOptions={usual}
-          minZoom={0.15}
+          minZoom={usual.minZoom}
           maxZoom={2.5}
           nodesDraggable={false}
           nodesConnectable={false}

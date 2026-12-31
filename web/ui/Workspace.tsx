@@ -16,11 +16,12 @@ import {
   AlertCircle,
   Bot,
   LoaderCircle,
+  RefreshCw,
   CornerUpLeft,
   ArrowLeftRight,
 } from 'lucide-react'
 import { useMap, type MapState } from '../domain/useMap'
-import { findCycle, plural, weigh, type Session, type Source } from '../domain/model'
+import { findCycle, plural, unavailable, weigh, type Session, type Source } from '../domain/model'
 import { Logo } from './shell/App'
 import { Inspector } from './panels/Inspector'
 import { Tree } from './panels/Tree'
@@ -168,6 +169,12 @@ export default function Workspace({ session, source, theme, open, close, fail }:
           {plural(meta.nodes, 'symbol')} · {plural(meta.edges, 'relationship')}
           {meta.missingParents + meta.droppedEdges > 0 && <AlertCircle className="warn" />}
         </button>
+        {session.updated && (
+          <span role="status">
+            <RefreshCw className="mint" />
+            Updated {new Date(session.updated).toLocaleTimeString()}
+          </span>
+        )}
         <div className="spacer" />
         <span>
           <LockKeyhole />
@@ -276,6 +283,11 @@ function Answer({ m }: { m: MapState }) {
               : 'Coverage is partial or unknown. Other links may exist.'}
           </div>
         )}
+        {m.lost?.name && (
+          <div className="notice" role="status">
+            {m.lost.name} is no longer in the map.
+          </div>
+        )}
         {graph.partial && (
           <div className="notice">
             {full
@@ -294,7 +306,14 @@ function Answer({ m }: { m: MapState }) {
         <div className="empty">
           <button onClick={result.cancel}>Loading · Cancel</button>
         </div>
-      ) : result.error ? (
+      ) : result.error.includes(unavailable) && !m.lost?.busy ? (
+        <div className="empty">
+          This symbol is no longer in the map.
+          <button className="primary" onClick={() => m.showProject()}>
+            Project overview
+          </button>
+        </div>
+      ) : result.error && !m.lost?.busy ? (
         <div className="empty">
           {result.error}
           <button onClick={result.more}>Retry</button>

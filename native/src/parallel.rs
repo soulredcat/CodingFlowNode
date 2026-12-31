@@ -1,16 +1,18 @@
 use anyhow::{Error, Result};
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 const STACK: usize = 1 << 20;
 // Threads share the cache of the system, so their own ones stay small. In KiB, for all threads together.
 const CACHE: usize = 64 << 10;
 
-// Every core this process may use, within the limits of the system or a container.
+// Every core this process may use, within the limits of the system or a container. The first call reads them, so
+// it has to come before the process gives up its access to other files.
 pub fn cores() -> usize {
-    std::thread::available_parallelism().map_or(1, usize::from)
+    static CORES: OnceLock<usize> = OnceLock::new();
+    *CORES.get_or_init(|| std::thread::available_parallelism().map_or(1, usize::from))
 }
 
 // Work through independent tasks. Each thread first prepares what it needs. The first error stops the rest, and

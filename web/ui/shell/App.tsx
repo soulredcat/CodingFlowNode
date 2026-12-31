@@ -13,7 +13,8 @@ import {
   AlertTriangle,
   HardDrive,
 } from 'lucide-react'
-import { nativeSource, type SessionEvent, type Source } from '../../domain/model'
+import { nativeSource, type Session, type SessionEvent, type Source } from '../../domain/model'
+import { canFollow, dropped, follow, pick, type Handle } from '../../domain/follow'
 import { preview } from '../../domain/preview'
 import Workspace from '../Workspace'
 import { Licenses } from './Licenses'
@@ -103,7 +104,14 @@ function Landing({ open, theme }: { open: () => void; theme: ReactNode }) {
               Open file<kbd>Ctrl O</kbd>
             </button>
             <span>
-              or drop a <b>{desktop ? '.cfn' : '.json'}</b> file here
+              or drop a <b>.json</b>
+              {desktop && (
+                <>
+                  {' '}
+                  or <b>.cfn</b>
+                </>
+              )}{' '}
+              file here
             </span>
           </div>
           <div className="footnote">
@@ -151,22 +159,21 @@ function Files({ choose }: { choose: () => void }) {
   return (
     <>
       <h3>
-        <FileBox />
-        Desktop · .cfn
-      </h3>
-      <p>
-        Convert a version 1 JSON map or a SCIP index outside the source repository. Copy just the resulting map to
-        the destination computer.
-      </p>
-      <code>cfn-pack input.json project.cfn</code>
-      <h3>
         <FileJson />
-        Browser · .json
+        Code map · .json
       </h3>
       <p>
-        Preview a small UTF-8 JSON map with a version, project name, nodes and edges. Limit 10 MiB, 10,000 nodes
-        and 50,000 edges.
+        A UTF-8 file with a version, project name, nodes and edges.
+        {(desktop || canFollow()) &&
+          ' The map follows the file, so it changes when a script or a coding agent writes a new version.'}
+        {!desktop && ' The browser preview opens up to 10 MiB, 10,000 nodes and 50,000 edges.'}
       </p>
+      <h3>
+        <FileBox />
+        Desktop app · .cfn and .scip
+      </h3>
+      <p>A packed map opens at once at any size. The desktop app also reads SCIP indexes. Pack a map with:</p>
+      <code>cfn-pack input.json project.cfn</code>
       <button className="primary" onClick={choose}>
         Choose a file
       </button>
@@ -185,12 +192,26 @@ export default function App() {
   const [event, setEvent] = useState<SessionEvent>({ map: null })
   const [drag, setDrag] = useState(false)
   const input = useRef<HTMLInputElement>(null)
-  const source = useRef<Source | null>(null)
+  // Every version of a file has its own source. The views of the map ask again when it changes.
+  const source = useRef<{ key: string; read: Source } | null>(null)
   const generation = useRef(0)
+  const unfollow = useRef<(() => void) | undefined>(undefined)
   const { map, error, loading } = event
-  const open = () => (desktop ? void desktop.open() : input.current?.click())
+  const open = () => {
+    if (desktop) void desktop.open()
+    else if (canFollow())
+      void pick()
+        .then((handle) => handle && load(handle))
+        .catch(fail)
+    else input.current?.click()
+  }
+  const leave = () => {
+    unfollow.current?.()
+    unfollow.current = undefined
+    return ++generation.current
+  }
   const close = () => {
-    generation.current++
+    leave()
     if (desktop) void desktop.close()
     else {
       source.current = null
@@ -202,11 +223,13 @@ export default function App() {
   useEffect(
     () =>
       desktop?.subscribe((next) => {
-        source.current = next.map ? nativeSource(next.map.id) : null
+        const key = next.map ? next.map.id + ':' + next.map.version : ''
+        if (source.current?.key !== key) source.current = next.map && { key, read: nativeSource(next.map.id) }
         setEvent(next)
       }),
     []
   )
+  useEffect(() => () => unfollow.current?.(), [])
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
@@ -218,16 +241,38 @@ export default function App() {
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
   }, [])
-  async function load(file?: File) {
-    if (!file) return
-    if (desktop) return desktop.drop(file)
+  // Replace the map with each new version of its file. One that cannot be read leaves the last one open.
+  function watch(handle: Handle, first: File, session: Session) {
+    let { version } = session
+    let left = false
+    const stop = follow(handle, first, async (file) => {
+      try {
+        const next = await preview(file)
+        if (left) return
+        version++
+        source.current = { key: session.id + ':' + version, read: next.query }
+        setEvent({ map: { ...next.session, id: session.id, follows: true, version, updated: Date.now() } })
+      } catch (e) {
+        if (!left) fail(Error('The new version could not be read. ' + (e as Error).message))
+      }
+    })
+    return () => {
+      left = true
+      stop()
+    }
+  }
+  async function load(from: File | Handle) {
     const token = ++generation.current
     setEvent((s) => ({ ...s, loading: true, error: undefined }))
     try {
+      const file = 'getFile' in from ? await from.getFile() : from
       const result = await preview(file)
       if (token !== generation.current) return
-      source.current = result.query
-      setEvent({ map: result.session })
+      leave()
+      source.current = { key: result.session.id + ':1', read: result.query }
+      const follows = 'getFile' in from
+      setEvent({ map: { ...result.session, follows } })
+      if (follows) unfollow.current = watch(from, file, result.session)
     } catch (e) {
       if (token === generation.current) fail(e)
     }
@@ -261,7 +306,9 @@ export default function App() {
         e.preventDefault()
         setDrag(false)
         if (e.dataTransfer.files.length !== 1) return fail(Error('Drop one map at a time.'))
-        void load(e.dataTransfer.files[0])
+        const file = e.dataTransfer.files[0]
+        if (desktop) return void desktop.drop(file)
+        void dropped(e.dataTransfer.items[0]).then((handle) => load(handle ?? file))
       }}
     >
       <input
@@ -269,7 +316,8 @@ export default function App() {
         ref={input}
         hidden
         onChange={(e) => {
-          void load(e.target.files?.[0])
+          const file = e.target.files?.[0]
+          if (file) void load(file)
           e.target.value = ''
         }}
       />
@@ -277,7 +325,7 @@ export default function App() {
         <Workspace
           key={map.id}
           session={map}
-          source={source.current}
+          source={source.current.read}
           open={open}
           close={close}
           fail={fail}

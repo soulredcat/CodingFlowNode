@@ -1,14 +1,18 @@
 const { app, BrowserWindow, dialog, ipcMain, Menu, session } = require('electron')
+const { mkdirSync, rmSync } = require('node:fs')
 const { join, resolve, basename } = require('node:path')
 const { pathToFileURL, fileURLToPath } = require('node:url')
-const { Reader } = require('./reader.cjs')
+const { Document } = require('./document.cjs')
 const { share } = require('../bridge/server.cjs')
 
 const root = join(__dirname, '../..')
 const binary = app.isPackaged ? join(process.resourcesPath, 'bin/cfn-pack') : join(root, 'target/release/cfn-pack')
 const page = pathToFileURL(join(root, 'build/web/index.html')).href
+// Only one instance runs for each profile, so whatever is left here belongs to an earlier one.
+const cache = join(app.getPath('userData'), 'open-maps')
 let window,
   active,
+  opening,
   sharing,
   ready = false,
   pending,
@@ -21,6 +25,9 @@ function snapshot() {
   return {
     map: {
       id: active.id,
+      follows: true,
+      version: active.version,
+      updated: active.updated,
       meta: active.meta,
       audit: active.audit,
       name: basename(active.path),
@@ -35,8 +42,9 @@ function revoke() {
 function clear() {
   serial++
   revoke()
+  opening?.close()
   active?.close()
-  active = undefined
+  opening = active = undefined
 }
 async function open(path) {
   if (!ready) {
@@ -45,31 +53,30 @@ async function open(path) {
   }
   const token = ++serial
   revoke()
+  opening?.close()
   send({ ...snapshot(), loading: true })
-  try {
-    const reader = await Reader.open(
-      binary,
-      path.startsWith('file://') ? fileURLToPath(path) : resolve(path),
-      (source, error) => {
-        if (source !== active) return
-        if (error) {
-          revoke()
-          active = undefined
-        }
-        send({ ...snapshot(), error })
-      }
-    )
-    if (token !== serial) {
-      reader.close()
-      return
+  const file = path.startsWith('file://') ? fileURLToPath(path) : resolve(path)
+  const document = new Document(binary, cache, file, (error) => {
+    if (document !== active) return
+    if (document.closed) {
+      revoke()
+      active = undefined
     }
-    if (reader.closed) throw Error('The map failed validation.')
+    send({ ...snapshot(), error })
+  })
+  opening = document
+  try {
+    await document.open()
+    if (document.closed) throw Error('The map failed validation.')
+    if (token !== serial) return document.close()
     active?.close()
-    active = reader
+    active = document
     send(snapshot())
   } catch (e) {
+    document.close()
     if (token === serial) send({ ...snapshot(), error: e.message })
   }
+  if (opening === document) opening = undefined
 }
 function argument(argv) {
   return argv.slice(app.isPackaged ? 1 : 2).find((arg) => !arg.startsWith('-'))
@@ -109,7 +116,7 @@ async function choose() {
     title: 'Open a code map',
     properties: ['openFile'],
     filters: [
-      { name: 'CodingFlowNode map', extensions: ['cfn'] },
+      { name: 'Code map', extensions: ['json', 'cfn', 'scip'] },
       { name: 'All files', extensions: ['*'] },
     ],
   })
@@ -117,6 +124,8 @@ async function choose() {
 }
 
 async function launch() {
+  rmSync(cache, { recursive: true, force: true })
+  mkdirSync(cache, { recursive: true, mode: 0o700 })
   Menu.setApplicationMenu(null)
   session.defaultSession.setPermissionRequestHandler((_, __, reply) => reply(false))
   session.defaultSession.setPermissionCheckHandler(() => false)
@@ -163,7 +172,6 @@ async function launch() {
   })
   handle('choose', choose)
   handle('drop', (path) => open(path))
-  handle('reload', () => active && open(active.path))
   handle('close-map', () => {
     clear()
     send(snapshot())
@@ -191,7 +199,7 @@ async function launch() {
       title: 'Read-only agent access',
       message: 'Allow a coding agent to query this map for 15 minutes?',
       detail:
-        'The agent can read symbol IDs, names and relationships. Its model may send data off device. Each client needs approval. Close the map or revoke access at any time.',
+        'The agent can read symbol IDs, names and relationships, also after this file changes. Its model may send data off device. Each client needs approval. Close the map or revoke access at any time.',
       buttons: ['Cancel', 'Allow access'],
       defaultId: 0,
       cancelId: 0,

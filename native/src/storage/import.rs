@@ -34,9 +34,12 @@ pub fn load(db: &Connection, file: File) -> Result<Value> {
     thread::scope(|scope| {
         let split = scope.spawn(move || -> Result<Value> {
             let mut stream = serde_json::Deserializer::from_reader(BufReader::with_capacity(1 << 20, file));
-            let info = stream.deserialize_map(Map(&Output { work, order }))?;
-            stream.end()?;
-            Ok(info)
+            let info = stream.deserialize_map(Map(&Output { work, order }));
+            info.and_then(|info| stream.end().map(|()| info)).map_err(|error| {
+                let broken = error.is_syntax() || error.is_eof();
+                let error = Error::from(error);
+                if broken { error.context("The file is not valid JSON") } else { error }
+            })
         });
         for _ in 0..threads {
             let queue = queue.clone();

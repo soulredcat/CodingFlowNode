@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Search, ArrowRight, FolderOpen, RefreshCw, FileX2, X, Check, Scale } from 'lucide-react'
+import { Search, ArrowRight, FolderOpen, FileX2, X, Check, Scale } from 'lucide-react'
 import { usePage, type MapState } from '../../domain/useMap'
 import { locationOf, plural } from '../../domain/model'
 import { Licenses } from '../shell/Licenses'
@@ -206,6 +206,11 @@ export function Dialogs({ m, open, close }: { m: MapState; open: () => void; clo
             <p>
               {m.session.name} · {plural(m.meta.nodes, 'symbol')} · {plural(m.meta.edges, 'relationship')}
             </p>
+            <p>
+              {m.session.follows
+                ? 'The map follows this file. New versions appear by themselves.'
+                : 'This map does not follow its file. Open it again to see a new version.'}
+            </p>
             <p>{m.meta.generated_at ? 'Generated ' + m.meta.generated_at : 'Generation time unknown'}</p>
             <p>
               {plural(m.meta.missingParents, 'missing parent')} ·{' '}
@@ -220,17 +225,6 @@ export function Dialogs({ m, open, close }: { m: MapState; open: () => void; clo
               <FolderOpen />
               Open another map
             </button>
-            {window.desktop && (
-              <button
-                onClick={() => {
-                  hide()
-                  void window.desktop!.reload()
-                }}
-              >
-                <RefreshCw />
-                Reload
-              </button>
-            )}
             <button onClick={close}>
               <FileX2 />
               Close map

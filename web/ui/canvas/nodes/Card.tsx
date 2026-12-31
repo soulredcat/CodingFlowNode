@@ -19,10 +19,11 @@ export function Card({ data }: NodeProps) {
       data-tone={route.tone}
       data-role={route.role}
       data-key={String(data.card)}
+      data-fresh={data.added || undefined}
       role="button"
       tabIndex={data.stop ? 0 : -1}
       aria-current={data.active ? 'true' : undefined}
-      aria-label={[symbol.label, route.role, locationOf(symbol)].filter(Boolean).join(' · ')}
+      aria-label={[symbol.label, data.added && 'New', route.role, locationOf(symbol)].filter(Boolean).join(' · ')}
       title={symbol.label + ' · ' + locationOf(symbol) + ' · ' + route.role}
     >
       <Handle type="target" position={Position.Left} />
@@ -61,6 +62,7 @@ export function FoldedCard({ data }: NodeProps) {
       <div
         className={classes('card folded', data.active && 'active', data.compact && 'compact')}
         data-level={folded.id}
+        data-fresh={data.added || undefined}
         title={title + '\n' + folded.symbols.map((n) => n.label).join('\n')}
       >
         <Handle type="target" position={Position.Left} />

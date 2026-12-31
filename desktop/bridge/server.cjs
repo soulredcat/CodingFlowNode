@@ -13,7 +13,7 @@ function endpoint() {
   return join(dir, 'agent.sock')
 }
 
-async function share(reader, window, expire) {
+async function share(map, window, expire) {
   const { dialog } = require('electron')
   const clients = new Set()
   let revoked = false,
@@ -25,7 +25,7 @@ async function share(reader, window, expire) {
     socket.setEncoding('utf8')
     socket.on('error', () => socket.destroy())
     socket.on('close', () => {
-      reader.cancel(handle)
+      map.cancel(handle)
       clients.delete(socket)
     })
     let busy = false,
@@ -57,13 +57,15 @@ async function share(reader, window, expire) {
           if (ask.response !== 1) return socket.destroy()
           approved = true
         }
-        if (revoked || reader.closed || socket.destroyed) return socket.destroy()
+        // The file may have changed since access was given.
+        await map.verified()
+        if (revoked || map.closed || socket.destroyed) return socket.destroy()
         if (Date.now() - start >= 60000) {
           start = Date.now()
           used = 0
         }
         if (++used > 60 || remaining <= 0) throw Error()
-        const meta = reader.meta
+        const meta = map.meta
         const base = { handle, revision: meta.revision, coverage: meta.coverage }
         if (name === 'map_status') reply = base
         else {
@@ -83,8 +85,8 @@ async function share(reader, window, expire) {
             query.target = ''
           }
           if (name === 'trace_path' && !target) throw Error()
-          const result = await reader.query(query, handle)
-          if (revoked || socket.destroyed || reader.closed) return
+          const result = await map.query(query, handle)
+          if (revoked || socket.destroyed || map.closed) return
           reply = {
             ...base,
             ...result,

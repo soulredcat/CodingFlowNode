@@ -1,6 +1,6 @@
 mod common;
 #[cfg(target_os = "linux")]
-use common::read;
+use common::{ask, read};
 use common::{build, tool};
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -291,4 +291,38 @@ fn scip_references_do_not_create_calls() {
     let meta: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(meta["kinds"], json!(["references"]));
     assert_eq!(meta["coverage"]["calls"], "partial")
+}
+
+#[test]
+fn unreadable_input_is_explained() {
+    let dir = tempdir().unwrap();
+    let input = dir.path().join("input.json");
+    let output = dir.path().join("map.cfn");
+    for (text, reason) in [
+        ("{\"version\":1,\"project\":\"p\",\"nodes\":[", "The file is not valid JSON"),
+        ("damaged", "The file is not valid JSON"),
+        ("{\"version\":1,\"project\":\"p\",\"nodes\":[],\"edges\":[]} more", "The file is not valid JSON"),
+        (
+            "{\"version\":1,\"project\":\"p\",\"nodes\":[{\"id\":\"a\",\"type\":\"function\"}],\"edges\":[]}",
+            "Entry 1 of nodes",
+        ),
+    ] {
+        fs::write(&input, text).unwrap();
+        let result = tool().arg(&input).arg(&output).output().unwrap();
+        let message = String::from_utf8_lossy(&result.stderr);
+        assert!(!result.status.success());
+        assert!(message.contains(reason), "{message}");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1, "nothing is left behind");
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_missing_symbol_differs_from_a_wrong_question() {
+    let dir = tempdir().unwrap();
+    let map = build(dir.path(), fixture());
+    let missing = ask(&map, json!({"op":"detail","id":"gone"}));
+    assert_eq!(missing["error"], "Symbol unavailable in this scope.");
+    let wrong = ask(&map, json!({"op":"unknown"}));
+    assert!(wrong["error"].as_str().unwrap().starts_with("Query unavailable."));
 }

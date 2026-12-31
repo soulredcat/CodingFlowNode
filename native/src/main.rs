@@ -1,5 +1,6 @@
 mod parallel;
 mod reader;
+mod sandbox;
 mod storage;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -32,6 +33,7 @@ fn run() -> Result<()> {
     // SAFETY: nothing has used SQLite yet, and this option takes a single number.
     let set = unsafe { rusqlite::ffi::sqlite3_config(rusqlite::ffi::SQLITE_CONFIG_MEMSTATUS, 0) };
     ensure!(set == rusqlite::ffi::SQLITE_OK, "Storage is unavailable");
+    parallel::cores();
     let args: Vec<_> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     match args.as_slice() {
         [] => println!("{HELP}"),
@@ -50,6 +52,7 @@ fn run() -> Result<()> {
         [input, output] => {
             let meta = fs::symlink_metadata(input)?;
             ensure!(meta.is_file(), "Choose a regular input file");
+            sandbox::packer(input, storage::folder(output))?;
             let file = fs::File::open(input)?;
             storage::publish(output, |db| {
                 if input.extension().is_some_and(|x| x.eq_ignore_ascii_case("scip")) {

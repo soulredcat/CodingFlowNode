@@ -93,9 +93,40 @@ export function Tree({ m }: { m: MapState }) {
       })
     }
   }
+  // Load the open folders again when the file has a new version. They stay in view until all are ready.
+  const loaded = useRef(source)
   useEffect(() => {
-    if (!id) return
+    if (loaded.current === source) return
+    loaded.current = source
+    let left = false
+    async function renew() {
+      const next = new Map<string, Answer | undefined>()
+      for (const [item, old] of latest.current) {
+        const ask = (after?: string) => source({ op: 'children', id: item, planned, after })
+        let data = await ask().catch(() => undefined)
+        while (data?.more && data.nodes.length < old.nodes.length) {
+          const page = await ask(data.more)
+          data = { ...page, nodes: data.nodes.concat(page.nodes) }
+        }
+        if (left) return
+        next.set(item, data?.nodes.length ? data : undefined)
+      }
+      setFolders((now) => {
+        const rows = [...now].map(([item, old]) => [item, next.has(item) ? next.get(item) : old] as const)
+        return new Map(rows.filter((row): row is [string, Answer] => !!row[1]))
+      })
+    }
+    void renew().catch(() => setError('Could not load every branch again.'))
+    return () => {
+      left = true
+    }
+  }, [source])
+  // A symbol that a new version of the file removed is replaced first.
+  const replaced = !!m.lost?.busy
+  useEffect(() => {
+    if (!id || replaced) return
     const token = ++generation.current
+    setError('')
     async function reveal() {
       const path = new Set<string>()
       let after = ''
@@ -118,7 +149,7 @@ export function Tree({ m }: { m: MapState }) {
     return () => {
       generation.current++
     }
-  }, [id, planned, source])
+  }, [id, planned, source, replaced])
   type Row = { node?: SymbolNode; level: number; parent: string }
   const rows: Row[] = []
   const stack: Row[] = []

@@ -8,6 +8,7 @@ See how the parts of a codebase connect. CodingFlowNode opens a map of your code
 
 - **See the big picture.** The full map shows the whole project on one canvas, from folders down to functions. Open any part to see how it depends on the others.
 - **Follow a call.** Step through a call tree, trace the path between two functions, or list what may break when you change one.
+- **Watch it change.** The map follows its file. When a script or a coding agent writes a new version, the new parts light up and you keep your place.
 - **See the direction.** Beads run along every line from the caller to the symbol it calls. You can pause them.
 - **Group the parts.** Give code a group such as `engine` or `db`, with subgroups as deep as you need. Each group has its own color and folds into a single box.
 - **Work offline.** The app only reads the map file. It does not need the source code, a server or a network connection.
@@ -39,7 +40,7 @@ To run it without installing:
 ```bash
 npm ci
 npm run build
-npm start -- /path/to/project.cfn
+npm start -- /path/to/project.json
 ```
 
 ## Quick start
@@ -60,13 +61,8 @@ npm start -- /path/to/project.cfn
    }
    ```
 
-2. Convert it with the packer that the build creates.
-
-   ```bash
-   target/release/cfn-pack shop.json shop.cfn
-   ```
-
-3. Open `shop.cfn` in the app with **Ctrl+O**. You see `main()` in the `engine` group calling `save()` in the `db` group.
+2. Open `shop.json` in the app with **Ctrl+O**. You see `main()` in the `engine` group calling `save()` in the `db` group.
+3. Add a function to the file and save it. The open map shows it a moment later.
 
 ## Guide
 

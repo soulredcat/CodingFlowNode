@@ -3,10 +3,37 @@ import assert from 'node:assert/strict'
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawn, execFileSync } from 'node:child_process'
-import { readFileSync, copyFileSync, rmSync, mkdtempSync } from 'node:fs'
+import { readFileSync, readdirSync, copyFileSync, renameSync, rmSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
 import { _electron } from 'playwright'
+
+const pack = resolve('target/release/cfn-pack')
+function launch(env, file) {
+  const binary = process.env.CFN_TEST_BINARY
+  return _electron.launch({
+    env,
+    ...(binary ? { executablePath: resolve(binary), args: [file] } : { args: ['.', file] }),
+  })
+}
+// Approval is mocked only in these isolated test processes with their own temporary home.
+const approve = (app) =>
+  app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+  })
+function agent(env) {
+  const client = spawn(process.execPath, ['desktop/bridge/client.cjs'], { env, stdio: ['pipe', 'pipe', 'pipe'] })
+  const lines = createInterface({ input: client.stdout })
+  let seq = 0
+  async function ask(name, args) {
+    const receive = once(lines, 'line', { signal: AbortSignal.timeout(5000) })
+    client.stdin.write(
+      JSON.stringify({ jsonrpc: '2.0', id: ++seq, method: 'tools/call', params: { name, arguments: args } }) + '\n'
+    )
+    return JSON.parse((await receive)[0]).result
+  }
+  return { ask, close: () => client.kill() }
+}
 
 test(
   'desktop verifies a renamed map, limits agent access and preserves source bytes',
@@ -16,15 +43,10 @@ test(
     const moved = join(home, 'Moved map Δ.cfn')
     const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, 'config') }
     const provided = process.env.CFN_TEST_MAP
-    const pack = resolve('target/release/cfn-pack')
     if (provided) copyFileSync(provided, moved)
     else execFileSync(pack, ['generate', '100', '200', moved])
     const before = readFileSync(moved)
-    const binary = process.env.CFN_TEST_BINARY
-    const app = await _electron.launch({
-      env,
-      ...(binary ? { executablePath: resolve(binary), args: [moved] } : { args: ['.', moved] }),
-    })
+    const app = await launch(env, moved)
     let client
     try {
       const page = await app.firstWindow()
@@ -59,23 +81,11 @@ test(
         await page.locator('tbody button').filter({ hasText: 'main()' }).waitFor()
         assert.deepEqual(await page.locator('tbody button').allTextContents(), ['run()', 'main()'])
       }
-      // Approval is mocked only in this isolated test process with its own temporary home.
-      await app.evaluate(({ dialog }) => {
-        dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
-      })
+      await approve(app)
       await page.getByTitle('Share with an agent').click()
       await page.getByTitle('Revoke agent access').waitFor()
-      client = spawn(process.execPath, ['desktop/bridge/client.cjs'], { env, stdio: ['pipe', 'pipe', 'pipe'] })
-      const lines = createInterface({ input: client.stdout })
-      let seq = 0
-      async function ask(name, args) {
-        const receive = once(lines, 'line', { signal: AbortSignal.timeout(5000) })
-        client.stdin.write(
-          JSON.stringify({ jsonrpc: '2.0', id: ++seq, method: 'tools/call', params: { name, arguments: args } }) +
-            '\n',
-        )
-        return JSON.parse((await receive)[0]).result
-      }
+      client = agent(env)
+      const { ask } = client
       const status = await ask('map_status', {})
       const handle = status.structuredContent.handle
       assert.ok(handle)
@@ -96,9 +106,98 @@ test(
       assert.deepEqual(errors, [])
       assert.ok(before.equals(readFileSync(moved)))
     } finally {
-      client?.kill()
+      client?.close()
       await app.close()
       rmSync(home, { recursive: true, force: true })
     }
-  },
+  }
 )
+
+test('desktop opens JSON and follows files that change', { timeout: 60000 }, async () => {
+  const home = mkdtempSync(join(tmpdir(), 'cfn-follow-'))
+  const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, 'config') }
+  const project = (...names) =>
+    JSON.stringify({
+      version: 1,
+      project: 'live',
+      nodes: ['main()', ...names].map((id, i) => ({ id, label: id, type: 'function', tags: i ? [] : ['entry'] })),
+      edges: names.map((to) => ({ from: 'main()', to, type: 'calls', evidence: 'exact' })),
+    })
+  const live = join(home, 'Live map Δ.json')
+  // Most programs replace a file at once. Some write into the open one.
+  const replace = (file, text) => {
+    writeFileSync(file + '.next', text)
+    renameSync(file + '.next', file)
+  }
+  writeFileSync(live, project('price()'))
+  const app = await launch(env, live)
+  const copies = join(await app.evaluate(({ app }) => app.getPath('userData')), 'open-maps')
+  let client
+  try {
+    const page = await app.firstWindow()
+    page.setDefaultTimeout(10000)
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    const card = (name) => page.locator('.card').filter({ hasText: name })
+    await page.getByText('Integrity verified').waitFor()
+    await card('price()').click()
+    await page.locator('.card[aria-current]').filter({ hasText: 'price()' }).waitFor()
+    await page.getByTitle('Back').click()
+    await approve(app)
+    await page.getByTitle('Share with an agent').click()
+    await page.getByTitle('Revoke agent access').waitFor()
+    client = agent(env)
+    const first = (await client.ask('map_status', {})).structuredContent
+
+    // The agent writes a new version, sees it at once and keeps its access.
+    replace(live, project('price()', 'save()'))
+    await page.locator('.card[data-fresh]').filter({ hasText: 'save()' }).waitFor()
+    assert.equal(await page.getByTitle('Forward').isEnabled(), true)
+    const found = await client.ask('search_symbols', { handle: first.handle, text: 'save' })
+    assert.deepEqual(
+      found.structuredContent.nodes.map((n) => n.id),
+      ['save()']
+    )
+    assert.notEqual(found.structuredContent.revision, first.revision)
+
+    // A broken version leaves the last one in use and says what is wrong.
+    writeFileSync(live, project('price()').slice(0, -40))
+    await page.getByRole('alert').filter({ hasText: 'not valid JSON' }).waitFor()
+    await card('save()').click()
+    await page.locator('.card[aria-current]').filter({ hasText: 'save()' }).waitFor()
+    writeFileSync(live, project('price()', 'load()'))
+    await page.getByText('save() is no longer in the map.').waitFor()
+    await page.getByRole('alert').waitFor({ state: 'detached' })
+    assert.equal(readFileSync(live, 'utf8'), project('price()', 'load()'))
+
+    // A packed map is read in place. Another one takes over even while it is in use.
+    const [packed, next] = [join(home, 'packed.cfn'), join(home, 'next.cfn')]
+    for (const [file, names] of [
+      [packed, ['open()']],
+      [next, ['open()', 'close()']],
+    ]) {
+      writeFileSync(live + '.source', project(...names))
+      execFileSync(pack, [live + '.source', file])
+    }
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
+    }, packed)
+    await page.keyboard.press('Control+o')
+    await card('open()').waitFor()
+    await page.getByText('Integrity verified').waitFor()
+    assert.ok((await client.ask('map_status', {})).isError, 'another map needs new consent')
+    renameSync(next, packed)
+    await card('open()').click()
+    await page.locator('.card[aria-current]').filter({ hasText: 'open()' }).waitFor()
+    await page.getByTitle('Back').click()
+    await card('close()').waitFor()
+    await page.getByText('Integrity verified').waitFor()
+    assert.deepEqual(errors, [])
+  } finally {
+    client?.close()
+    await app.close()
+    const left = readdirSync(copies)
+    rmSync(home, { recursive: true, force: true })
+    assert.deepEqual(left, [], 'private copies are removed')
+  }
+})

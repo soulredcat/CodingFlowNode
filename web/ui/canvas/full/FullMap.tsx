@@ -1,4 +1,4 @@
-import { ReactFlow, ReactFlowProvider, useReactFlow, useViewport } from '@xyflow/react'
+import { ReactFlow, ReactFlowProvider, useReactFlow, useViewport, type Node } from '@xyflow/react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Group } from 'lucide-react'
 import { plural } from '../../../domain/model'
@@ -7,6 +7,7 @@ import type { MapState } from '../../../domain/useMap'
 import { useFlow } from '../flow/Flow'
 import { enter, fitPixels, palette, useLoop } from '../flow/loop'
 import { neighbor, reveal, stepOf, zoomOf } from '../keys'
+import { useSteady } from '../steady'
 import { Zoom } from '../Zoom'
 import { colorOf, drawBeads, drawMap, pickWires, type Focus, type Picture } from './draw'
 import { hit, isZone, members, wire } from './links'
@@ -14,7 +15,7 @@ import { plan, type Tile, type Zone } from './pack'
 import { entrance, nearest, reachable } from './reach'
 
 // The controls at the bottom left stay clear of the map.
-const fit = { padding: { x: '3%', top: '2%', bottom: '82px' }, maxZoom: 1.2 } as const
+const fit = { padding: { x: '3%', top: '2%', bottom: '82px' }, minZoom: 0.02, maxZoom: 1.2 } as const
 const types = { space: () => null }
 // The item under the mouse with its position, or the one chosen with the keyboard.
 type Pointer = { item: Tile | Zone; x: number; y: number; keys?: boolean }
@@ -82,17 +83,37 @@ function Stage({
   useLayoutEffect(() => {
     const ctx = canvas.current!.getContext('2d')!
     enter(ctx, viewport)
-    drawMap(ctx, picture, viewport, sizeOf(canvas.current!), ink.current!, focus)
-  }, [picture, viewport.x, viewport.y, viewport.zoom, focus, redraw])
+    drawMap(ctx, picture, viewport, sizeOf(canvas.current!), ink.current!, focus, m.fresh)
+  }, [picture, viewport.x, viewport.y, viewport.zoom, focus, redraw, m.fresh])
 
   // Fit the map again after the grouping changed.
-  const drawn = useRef(picture)
+  const drawn = useRef({ picture, graph: m.graph })
   useEffect(() => {
-    if (drawn.current === picture) return
-    drawn.current = picture
+    const last = drawn.current
+    drawn.current = { picture, graph: m.graph }
+    if (last.picture === picture) return
+    setPointer(null)
+    if (last.graph !== m.graph) return
     const frame = requestAnimationFrame(() => void fitView(fit))
     return () => cancelAnimationFrame(frame)
   }, [picture])
+
+  const nodes = useMemo(
+    (): Node[] => [
+      {
+        id: 'all',
+        type: 'space',
+        position: { x: 0, y: 0 },
+        data: {},
+        width: area.width,
+        height: area.height,
+        style: { pointerEvents: 'none' },
+        focusable: false,
+      },
+    ],
+    [area]
+  )
+  useSteady({ version: m.graph, nodes, places: wires.anchors }, view.inspect, fit, canvas)
 
   const show = (item: Tile | Zone) => {
     const duration = still ? 0 : 420
@@ -225,6 +246,7 @@ function Stage({
       className="full"
       data-active={pointed || chosen || view.inspect || undefined}
       data-links={focus?.wires.length ?? wires.symbols.length}
+      data-fresh={m.fresh.size || undefined}
       onDoubleClick={(event) => {
         if (!(event.target as Element).closest('.react-flow')) return
         const item = at(event)
@@ -234,22 +256,11 @@ function Stage({
       }}
     >
       <ReactFlow
-        nodes={[
-          {
-            id: 'all',
-            type: 'space',
-            position: { x: 0, y: 0 },
-            data: {},
-            width: area.width,
-            height: area.height,
-            style: { pointerEvents: 'none' },
-            focusable: false,
-          },
-        ]}
+        nodes={nodes}
         nodeTypes={types}
         fitView
         fitViewOptions={fit}
-        minZoom={0.02}
+        minZoom={fit.minZoom}
         maxZoom={2.5}
         zoomOnDoubleClick={false}
         nodesDraggable={false}

@@ -30,6 +30,8 @@ If you run from source, use the full path to `desktop/bridge/client.cjs` instead
 
 Press **Revoke** to stop at any time. Access also ends after 15 minutes, or when you open or close a map.
 
+Access continues when the file of the map changes, so an agent can write a new version and then ask about it. The `revision` in each answer shows which version it comes from.
+
 ## What the agent can ask
 
 | Tool | Answer |

@@ -1,39 +1,42 @@
 import { useEffect, useState, useMemo, useRef } from 'react'
-import { empty, type Query, type Source, type Session, type SymbolNode } from './model'
+import { empty, type Answer, type Query, type Source, type Session, type SymbolNode } from './model'
+import { useFresh, useRepair } from './versions'
 import { closedAround, hasNamedGroups, tintGroups, type Grouping, type TintMemory } from './groups'
 import { routeColors, type ColorMode, type Route } from './routes'
 import { remainders, unpack } from './full'
 
 export function usePage(source: Source, query?: Query) {
   const key = JSON.stringify(query)
-  const [state, set] = useState({ key: '', data: empty(), busy: false, error: '' })
+  const [state, set] = useState({ key: '', data: empty(), busy: false, error: '', loaded: false })
   const controller = useRef<AbortController | null>(null)
   async function run(after = '') {
     controller.current?.abort()
     const ctrl = new AbortController()
     controller.current = ctrl
-    set((s) => ({ key, data: after ? s.data : empty(), busy: true, error: '' }))
+    const load = async (after: string) => unpack(await source({ ...JSON.parse(key!), after }, ctrl.signal))
+    const join = (a: Answer, b: Answer) => ({
+      ...b,
+      nodes: a.nodes.concat(b.nodes),
+      edges: a.edges.concat(b.edges),
+    })
+    // A new version of the file replaces the answer once it is complete. Until then the last one stays.
+    const last = !after && state.key === key && state.loaded ? state.data : undefined
+    if (!last) set((s) => ({ key, data: after ? s.data : empty(), busy: true, error: '', loaded: !!after }))
     try {
-      const page = unpack(await source({ ...JSON.parse(key!), after }, ctrl.signal))
+      let page = await load(after)
+      while (last && page.more && page.nodes.length < last.nodes.length) page = join(page, await load(page.more))
       if (ctrl.signal.aborted) return
-      set((s) => ({
-        key,
-        busy: false,
-        error: '',
-        data: after
-          ? { ...page, nodes: s.data.nodes.concat(page.nodes), edges: s.data.edges.concat(page.edges) }
-          : page,
-      }))
+      set((s) => ({ key, busy: false, error: '', data: after ? join(s.data, page) : page, loaded: true }))
     } catch (e) {
-      if (!ctrl.signal.aborted)
-        set((s) => ({ ...s, busy: false, error: e instanceof Error ? e.message : 'Query failed.' }))
+      const error = e instanceof Error ? e.message : 'Query failed.'
+      if (!ctrl.signal.aborted) set((s) => ({ ...s, key, busy: false, error, loaded: !!after }))
     }
   }
   useEffect(() => {
     if (key) void run()
     return () => controller.current?.abort()
   }, [key, source])
-  const current = state.key === key ? state : { key, data: empty(), error: '', busy: !!key }
+  const current = state.key === key ? state : { key, data: empty(), error: '', busy: !!key, loaded: false }
   return {
     ...current,
     more: () => run(current.data.more),
@@ -56,8 +59,7 @@ export type View = {
   planned: boolean
   table: boolean
 }
-export function useMap(session: Session, original: Source) {
-  const [source] = useState(() => original)
+export function useMap(session: Session, source: Source) {
   const meta = session.meta
   const initial: View = {
     id: '',
@@ -140,6 +142,8 @@ export function useMap(session: Session, original: Source) {
           : { op: 'walk', id, kinds, planned, exact, depth, direction }
   )
   const graph = result.data
+  const fresh = useFresh(result.key, result.loaded, graph)
+  const lost = useRepair({ source, view, graph, symbol, pinned, setPinned, update, showProject })
   const [chosenGrouping, setGrouping] = useState<Grouping>('named')
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
   const named = useMemo(() => hasNamedGroups(graph), [graph])
@@ -212,6 +216,8 @@ export function useMap(session: Session, original: Source) {
     symbol,
     result,
     graph,
+    fresh,
+    lost,
     routes,
     colorBy,
     setColorBy,

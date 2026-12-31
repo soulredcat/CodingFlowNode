@@ -75,11 +75,14 @@ pub fn metadata(db: &Connection) -> Result<Value> {
     Ok(serde_json::from_str(&text)?)
 }
 
+pub fn folder(path: &Path) -> &Path {
+    path.parent().filter(|v| !v.as_os_str().is_empty()).unwrap_or(Path::new("."))
+}
+
 pub fn publish(path: &Path, load: impl FnOnce(&Connection) -> Result<Value>) -> Result<()> {
     ensure!(!path.try_exists()?, "Output already exists. Pick a new name.");
     crate::companions(path)?;
-    let dir = path.parent().filter(|v| !v.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    let temp = tempfile::NamedTempFile::new_in(dir)?;
+    let temp = tempfile::NamedTempFile::new_in(folder(path))?;
     let mut db = Connection::open(temp.path())?;
     db.execute_batch(
         "PRAGMA journal_mode=DELETE; PRAGMA foreign_keys=OFF;

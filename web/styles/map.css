@@ -59,6 +59,22 @@
 .card.planned {
   border-style: dashed;
 }
+/* Added by the last version of the file. */
+.card[data-fresh]::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border: 2.5px solid var(--text);
+  border-radius: 15px;
+  pointer-events: none;
+  animation: fresh 1.3s ease-out 3;
+}
+@keyframes fresh {
+  from {
+    inset: -20px;
+    opacity: 0;
+  }
+}
 .card div {
   display: flex;
   gap: 11px;

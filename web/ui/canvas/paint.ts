@@ -12,13 +12,15 @@ type Look = {
   stop: string
   tints: Map<string, Tint>
   toggle: (id: string) => void
+  // What the last version of the file added.
+  fresh: ReadonlySet<string>
 }
 
 const common = <T>(values: T[], mixed: T) => (values.every((value) => value === values[0]) ? values[0] : mixed)
 export const nameOf = ({ symbol, folded }: SceneCard) => symbol?.label ?? titleOf(folded!.names, 3)
 
 export function paint(scene: Scene, routes: Map<string, Route>, look: Look) {
-  const { mode, selected, highlight, hovered, stop, tints, toggle } = look
+  const { mode, selected, highlight, hovered, stop, tints, toggle, fresh } = look
   const ids = new Map(scene.cards.map(({ id }, i) => [id, 's' + i]))
   const names = new Map(scene.cards.map((card) => [card.id, nameOf(card)]))
   const lit = new Map(
@@ -38,6 +40,7 @@ export function paint(scene: Scene, routes: Map<string, Route>, look: Look) {
     const { id, symbol, folded, symbols, x, y } = card
     const own = symbols.map((n) => routes.get(n.id)!)
     const active = symbols.some((n) => n.id === selected)
+    const added = symbols.some((n) => fresh.has(n.id))
     const shared = {
       id: ids.get(id)!,
       className: highlight && !lit.get(id) ? 'route-muted' : '',
@@ -54,6 +57,7 @@ export function paint(scene: Scene, routes: Map<string, Route>, look: Look) {
           folded,
           tint: tints.get(folded.id),
           active,
+          added,
           compact: scene.compact,
           toggle,
           stop: stop === id,
@@ -68,6 +72,7 @@ export function paint(scene: Scene, routes: Map<string, Route>, look: Look) {
         symbol,
         route: own[0],
         active,
+        added,
         compact: scene.compact,
         step: scene.steps ? own[0].rank + 1 : 0,
         stop: stop === id,

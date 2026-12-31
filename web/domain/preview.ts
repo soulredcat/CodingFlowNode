@@ -1,4 +1,13 @@
-import { empty, isContainer, type Query, type Relation, type Source, type SymbolNode, type Session } from './model'
+import {
+  empty,
+  isContainer,
+  unavailable,
+  type Query,
+  type Relation,
+  type Source,
+  type SymbolNode,
+  type Session,
+} from './model'
 import { full } from './full'
 import { contract, overview } from './overview'
 import { trace } from './trace'
@@ -70,11 +79,15 @@ export async function preview(file: File): Promise<{ session: Session; query: So
   }
   const id = crypto.randomUUID()
   const items = [...nodes.values()].sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id))
+  const about = ['generated_at', 'producer', 'commit'].filter((key) => typeof input[key] === 'string')
   const session: Session = {
     id,
+    version: 1,
+    follows: false,
     name: file.name,
     audit: 'preview',
     meta: {
+      ...Object.fromEntries(about.map((key) => [key, input[key]])),
       project: input.project,
       revision: id,
       nodes: items.length,
@@ -122,7 +135,7 @@ export async function preview(file: File): Promise<{ session: Session; query: So
       return a
     }
     const whole = (q.op === 'focus' || q.op === 'full') && !id
-    if (!whole && (!nodes.has(id) || !visible(nodes.get(id)!))) throw Error('Symbol unavailable in this scope.')
+    if (!whole && (!nodes.has(id) || !visible(nodes.get(id)!))) throw Error(unavailable)
     if (q.op === 'detail') {
       a.nodes = [get(id)]
       return a
@@ -164,8 +177,7 @@ export async function preview(file: File): Promise<{ session: Session; query: So
       return enclose()
     }
     if (q.op === 'trace') {
-      if (!nodes.has(q.target!) || !visible(nodes.get(q.target!)!))
-        throw Error('Symbol unavailable in this scope.')
+      if (!nodes.has(q.target!) || !visible(nodes.get(q.target!)!)) throw Error(unavailable)
       Object.assign(a, trace(scope, id, q.target!))
       return enclose()
     }
