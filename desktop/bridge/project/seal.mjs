@@ -4,17 +4,11 @@ import { sections } from './schema.mjs'
 // Parts whose entries stay as they were written.
 export const sealed = ['rules', 'gates', 'limits', 'architecture', 'evidence', 'proposals']
 
-// A short print of an entry. The tools write it along, so a later change by hand is noticed. It is no secret, and it
-// does not stop a program that wants to deceive.
-/** @param {string} section @param {Entry} entry */
-export function sealOf(section, entry) {
-  const { fields } = sections[section]
-  // What is assumed anyway leaves no print, so a field that is added to the format later does not break old seals.
-  const parts = Object.entries(entry)
-    .filter(([key, value]) => key !== 'seal' && !(Array.isArray(fields[key]) && fields[key][0] === value))
-    .sort(([a], [b]) => (a < b ? -1 : 1))
+// A short print of a text. It is no secret, and it does not stop a program that wants to deceive.
+/** @param {string} text */
+export function print(text) {
   let [a, b] = [0x9e3779b9, 0x85ebca6b]
-  for (const char of section + JSON.stringify(parts)) {
+  for (const char of text) {
     const code = char.codePointAt(0) ?? 0
     a = Math.imul(a ^ code, 0x9e3779b1)
     b = Math.imul(b ^ code, 0x5f356495)
@@ -22,6 +16,17 @@ export function sealOf(section, entry) {
     b ^= a >>> 13
   }
   return [a, b].map((part) => (part >>> 0).toString(16).padStart(8, '0')).join('')
+}
+
+// The print of an entry. The tools write it along, so a later change by hand is noticed.
+/** @param {string} section @param {Entry} entry */
+export function sealOf(section, entry) {
+  const { fields } = sections[section]
+  // What is assumed anyway leaves no print, so a field that is added to the format later does not break old seals.
+  const parts = Object.entries(entry)
+    .filter(([key, value]) => key !== 'seal' && !(Array.isArray(fields[key]) && fields[key][0] === value))
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+  return print(section + JSON.stringify(parts))
 }
 
 /** @type {WeakMap<Entry, boolean>} */

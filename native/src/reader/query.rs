@@ -1,3 +1,4 @@
+use super::crossing::crossing;
 use super::full::full;
 use super::impact::{Reach, impact};
 use super::overview::overview;
@@ -304,6 +305,7 @@ pub fn run(db: &Connection, q: Query) -> Result<Answer> {
         "structure" => structure(db, &q),
         "impact" => impact(db, &q),
         "trace" => trace(db, &q),
+        "crossing" => crossing(db, &q),
         _ => bail!("Unknown operation"),
     }
 }

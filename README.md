@@ -13,6 +13,8 @@ See how the parts of a codebase connect. CodingFlowNode opens a map of your code
 - **Group the parts.** Give code a group such as `engine` or `db`, with subgroups as deep as you need. Each group has its own color and folds into a single box.
 - **Plan with your agents.** Coding agents share the goals, tasks, rules, decisions and evidence of a project in one file. It always names one next step, so nobody has to guess the direction.
 - **Trust results, not promises.** Nothing counts as done without evidence, and each result says where it comes from. Only you change rules and gates.
+- **Keep the architecture.** Say which part must not use another. An agent cannot finish work that adds a link across this boundary.
+- **Do nothing twice.** Duplicates are refused, failed attempts are remembered, and the next session starts where the last one stopped. The overview shows measured results.
 - **Set limits.** Every agent gets the same fixed list of what it may do, has to ask about and must never do. Close parts of your code to agents, or open them for one task at a time.
 - **Know why something is open.** Phases, sub-phases and subtasks go as deep as you need. Each one says what it waits for, and agents discuss blockers until there is an outcome.
 - **Work offline.** The app only reads the map file. It does not need the source code, a server or a network connection.

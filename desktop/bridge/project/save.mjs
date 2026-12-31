@@ -1,5 +1,7 @@
 import { finish, guard, guardGates, owned, stayFinished } from './guard.mjs'
+import { Refusal } from './refusal.mjs'
 import { find, put, verify } from './store.mjs'
+import { twinsIn } from './twins.mjs'
 
 // Name and summary belong to the file itself.
 function rename(data, { name = data.project, summary = data.summary, ...rest }) {
@@ -28,21 +30,25 @@ const SHOWN = 8
 // again for each mistake.
 function each(items, step) {
   const faults = new Set()
+  let kind = ''
   const done = items.map((item) => {
     try {
       return step(item)
     } catch (error) {
       faults.add(error.message)
+      kind ||= error.kind ?? ''
     }
   })
   if (!faults.size) return done
   const more = faults.size - SHOWN
-  throw Error([...faults].slice(0, SHOWN).join(' ') + (more > 0 ? ` There are ${more} more faults.` : ''))
+  const text = [...faults].slice(0, SHOWN).join(' ') + (more > 0 ? ` There are ${more} more faults.` : '')
+  throw kind ? new Refusal(kind, text) : Error(text)
 }
 
 // Save one or many entries. They may name each other in any order.
 export function save(data, view, me, items) {
   const project = view(data)
+  const twins = twinsIn(project)
   const saved = each(items, (given) => {
     // Moving an entry changes no field of it.
     const item = given.before && given.id ? { ...given, fields: given.fields ?? {} } : given
@@ -52,12 +58,14 @@ export function save(data, view, me, items) {
     // The guard only lets through what changes nothing here, so it keeps its author.
     if (owned.includes(item.part) && project.get(item.part, item.id))
       return { ...item, entry: find(data, item.part, item.id) }
+    const fresh = !project.get(item.part, item.id)
     // Work that is written down when it is done already belongs to whoever says so.
     const fields =
       item.part === 'tasks' && item.fields.status === 'done'
         ? { ...item.fields, agent: me.id, done_at: new Date().toISOString() }
         : item.fields
-    return { ...item, entry: put(data, item.part, item.id, fields, me.id) }
+    const entry = put(data, item.part, item.id, fields, me.id)
+    return { ...item, entry, similar: fresh ? twins(item.part, entry) : [] }
   })
   const moves = new Map(saved.flatMap((item) => (item.before ? [[item.part + ' ' + item.entry.id, item]] : [])))
   // What an entry goes in front of takes its own place first.

@@ -3,6 +3,8 @@ import { closeSync, mkdtempSync, openSync, readSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
+import { verdicts } from './architecture.mjs'
+import { crossings } from './crossings.mjs'
 import { proofFor } from './proof.mjs'
 import { gatesAfter, gatesOf } from './rules.mjs'
 import { nameOf } from './schema.mjs'
@@ -74,6 +76,22 @@ function placeOf(project, gate, { task, phase }) {
   if (!project.get('roadmap', id)) throw Error('Name the phase with --phase.')
   if (!gatesAfter(project, id).includes(gate)) throw Error(`Gate ${gate.id} does not apply to ${id}.`)
   return { phase: id }
+}
+
+// Look for links across the boundaries. What nobody could check does not count as kept, so a gate or a build server can
+// rely on the end of this command.
+/** @param {string} path */
+export async function checkArchitecture(path) {
+  const store = new Store(path)
+  const project = store.read()
+  const checked = await crossings(store.path, project)
+  const found = verdicts(project, checked)
+  if (!found.length) {
+    console.log('No boundary says which part must not use another one.')
+    return 0
+  }
+  for (const { id, name, state, text } of found) console.log(`${state.padEnd(8)}${id} "${name}". ${text}.`)
+  return found.every(({ state }) => state === 'kept') ? 0 : 1
 }
 
 // Run the command of a gate and write down how it ended. Nobody has to believe an agent about this.

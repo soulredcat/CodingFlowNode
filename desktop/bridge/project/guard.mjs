@@ -1,12 +1,13 @@
 import { unmetBy } from './direction.mjs'
 import { isSolved, stateOf } from './proof.mjs'
 import { doubtsOf, gatesAfter, gatesOf, holding, missingFor, waitsFor } from './rules.mjs'
+import { Refusal } from './refusal.mjs'
 import { check, nameOf, sections } from './schema.mjs'
 import { around, treeOf } from './tree.mjs'
 /** @typedef {import('./schema.mjs').Project} Project @typedef {import('./schema.mjs').Entry} Entry */
 
 // Fields that say who wrote something and when. Only the tools know that.
-const filled = ['created_at', 'updated_at', 'done_at', 'by', 'revision', 'seal', 'source']
+export const filled = ['created_at', 'updated_at', 'done_at', 'by', 'revision', 'seal', 'source', 'crossings']
 // Agents add to these parts, because that never loosens anything. The rest is up to the owner.
 export const owned = ['rules', 'gates', 'limits', 'architecture']
 
@@ -75,7 +76,8 @@ export function guard(project, { part, id, fields }) {
     if (entry) throw Error('A proposal stays as it is. Remove it and save another one.')
     guardProposal(project, fields)
   }
-  if (entry && isOwned(part, entry, fields)) throw Error(`Only the owner changes this. ${refer(part, entry.id)}`)
+  if (entry && isOwned(part, entry, fields))
+    throw new Refusal('owner', `Only the owner changes this. ${refer(part, entry.id)}`)
   if (part !== 'tasks') return
   if ('claimed_at' in fields || 'agent' in fields) throw Error('Use task_claim to take a task.')
   if (entry && 'status' in fields) throw Error('Use task_report to change the status.')
@@ -91,7 +93,8 @@ export function guardRemoval(project, part, id, me) {
   if (part === 'proposals' && (entry.status !== 'open' || entry.by !== me))
     throw Error('Only its author takes back a proposal, and only before the owner has decided.')
   if ([...owned, 'goals', 'requests'].includes(part))
-    throw Error(
+    throw new Refusal(
+      'owner',
       `Only the owner removes this. ${refer(part, entry.id).replace('"change": {…}', '"removes": true')}`
     )
 }
@@ -101,7 +104,8 @@ export function guardRemoval(project, part, id, me) {
 export function guardGates(before, after) {
   /** @param {string} part @param {Entry} entry @param {Entry} gate */
   const refuse = (part, entry, gate) => {
-    throw Error(
+    throw new Refusal(
+      'early',
       `This would take ${entry.id} "${nameOf(entry)}" out of gate ${gate.id} "${nameOf(gate)}", which has not passed. Only the owner does that. ${refer(part, entry.id)}`
     )
   }
@@ -160,7 +164,7 @@ const missing = {
 export function finish(project, part, id) {
   const entry = project.get(part, id)
   const reasons = (entry && missing[part]?.(project, entry)) || []
-  if (reasons.length) throw Error(`${part} "${id}" is not finished yet. ${reasons.join(' ')}`)
+  if (reasons.length) throw new Refusal('proof', `${part} "${id}" is not finished yet. ${reasons.join(' ')}`)
 }
 
 // A finished task cannot get open steps, needs or subtasks without being reopened.

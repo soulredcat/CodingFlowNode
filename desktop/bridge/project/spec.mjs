@@ -1,3 +1,4 @@
+import { filled } from './guard.mjs'
 import { sections, stances } from './schema.mjs'
 
 // The tools as agents see them.
@@ -5,7 +6,9 @@ const line = { type: 'string' }
 const lines = { type: 'array', items: line }
 const part = { enum: Object.keys(sections), description: 'Part of the project' }
 const describe = ([name, { about, how = '', fields }]) => {
-  const kinds = Object.entries(fields).map(([key, kind]) => {
+  // What the tools fill in themselves is nothing to write.
+  const own = Object.entries(fields).filter(([key]) => !filled.includes(key))
+  const kinds = own.map(([key, kind]) => {
     if (Array.isArray(kind)) return `${key}: ${kind.join('|')}`
     return (
       { line: key, text: key, steps: key + ': [{text, done}]' }[kind] ?? `${key}: ${kind.replace('@', 'ID in ')}`
@@ -62,7 +65,7 @@ export const tools = [
   ),
   tool(
     'project_save',
-    'Add an entry, or change fields of the one with this id. null clears a field. To write a whole plan at once, pass entries: [{part, id, fields, before}] instead. They may name each other by the ids you choose, and either all are saved or none. You can add rules, gates, limits and architecture, but only the owner changes them. Save an entry in proposals for that. A rule of the level may waits until the owner confirms it. The part project holds name and summary, a few sentences about what the project is. Parts and fields:\n' +
+    'Add an entry, or change fields of the one with this id. null clears a field. To write a whole plan at once, pass entries: [{part, id, fields, before}] instead. They may name each other by the ids you choose, and either all are saved or none. An entry that means the same as another one is refused, and similar names tasks and issues that may be the same. You can add rules, gates, limits and architecture, but only the owner changes them. Save an entry in proposals for that. A rule of the level may waits until the owner confirms it. The part project holds name and summary, a few sentences about what the project is. Parts and fields:\n' +
       Object.entries(sections)
         .filter(([name]) => !['agents', 'sessions', 'discussions'].includes(name))
         .map(describe)
@@ -81,12 +84,12 @@ export const tools = [
   tool('project_remove', 'Remove an entry that nothing else names.', { part, id: line }, ['part', 'id']),
   tool(
     'task_claim',
-    'Take a task so that no other agent works on it, and get everything recorded about it. Without an id you get the next one that is ready, or the next one within node, such as the folder of one app. take_over takes it from another agent or reopens it.',
+    'Take a task so that no other agent works on it, and get everything recorded about it. Without an id you get the next one that is ready, or the next one within node, such as the folder of one app. take_over takes it from another agent or reopens it. already_given counts general entries that you got before in this session. project_context repeats them.',
     { id: line, node: line, take_over: { type: 'boolean' } }
   ),
   tool(
     'task_report',
-    'Report on a task: finished steps by number, evidence, notes and a new status. "done" needs every step, every subtask, passed evidence that shows the result, and every gate. A gate with a command only believes the command itself: run cfn-mcp with --check, as project_context tells you. If a gate needs somebody else, use review and go on. "blocked" and giving it back as "todo" need a reason. Then open a discussion, so that others can help.',
+    'Report on a task: finished steps by number, evidence, notes and a new status. "done" needs every step, every subtask, passed evidence that shows the result, every gate, and no new link across a boundary of the architecture. A gate with a command only believes the command itself: run cfn-mcp with --check, as project_context tells you. If a gate needs somebody else, use review and go on. "blocked" and giving it back as "todo" need a reason. Then open a discussion, so that others can help.',
     {
       id: line,
       status: { enum: ['todo', 'doing', 'review', 'blocked', 'done'] },
@@ -116,7 +119,7 @@ export const tools = [
   ),
   tool(
     'project_check',
-    'Check the plan: the next step, what needs attention, such as blockers, abandoned tasks, failed checks and open discussions, and gaps that leave the direction unclear.',
+    'Check the plan: the next step, what needs attention, such as blockers, abandoned tasks, failed checks, broken boundaries and open discussions, and gaps that leave the direction unclear.',
     {},
     [],
     true

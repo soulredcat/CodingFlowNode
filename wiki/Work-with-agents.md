@@ -86,6 +86,19 @@ If somebody else changes an entry after an agent has read it, the tools refuse t
 
 Nobody can settle a discussion right after the objection of somebody else. It needs an answer first. Old reasons stay in the notes of the task.
 
+### Nothing twice
+
+- A task, issue, decision or other entry that means the same as an existing one is refused, and the tools name the first one. For tasks and issues they also name similar ones.
+- Notes about failed attempts come first when an agent takes a task, so nobody tries the same way again.
+- General knowledge, such as the stack of the project, is sent once in a session. Rules come with every task.
+- A session that breaks off without a summary still hands over its open tasks.
+
+### Measured results
+
+The overview shows what working with the plan was good for: how much text agents had to read, which duplicates, early starts and unfinished results the tools refused, how many sessions left a summary, how long tasks took, and whether the boundaries of the architecture hold. These are counts from your project file. They do not say how the work would have gone without the plan.
+
+![Measured results of a project, one line for each of seven goals](images/results.png)
+
 ## What the file holds
 
 | Part | Content |
@@ -121,7 +134,7 @@ Entries can name symbols of the map by their ID. That connects both views:
 - The boxes of the [Structure tab](Read-the-map.md#structure-of-folders-and-files) count the tasks in progress and the open issues inside them.
 - **In the project**, in the details of a symbol, lists its tasks, rules, decisions and issues. Those of the folder and file around it count as well.
 - In the project view, a click on a symbol opens it on the map.
-- An architecture entry with `from` and `to` says that the first part must not use the second. The app looks for direct links between them and shows **Kept** or **Broken**, with the links that break it.
+- An architecture entry with `from` and `to` says that the first part must not use the second. The app looks for direct links between them and shows **Kept** or **Broken**, with the links that break it. Agents cannot finish a task that [adds such a link](Check-the-work.md#keep-the-architecture).
 
 ![The full map with rings around the code that two agents work on and around an open issue](images/project-map.png)
 

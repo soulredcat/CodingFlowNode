@@ -50,7 +50,8 @@ test('every agent gets the fixed rules, and nothing in the file changes them', a
   // However long the limits are, the goals and the next step still fit.
   const long = 'x'.repeat(160)
   await me.save('project', { summary: long + long })
-  for (const level of ['never', 'ask', 'never', 'ask']) await me.save('rules', { title: long, level })
+  for (const [at, level] of ['never', 'ask', 'never', 'ask'].entries())
+    await me.save('rules', { title: long + at, level })
   const brief = spawnSync(process.execPath, ['desktop/bridge/client.cjs', file, '--brief'], { encoding: 'utf8' })
   assert.match(brief.stdout, /\nGoals: Sell\n(?:.*\n)*Next: /)
   for (const rule of Object.values(charter).flat()) assert.ok(charterText().includes('\n- ' + rule))

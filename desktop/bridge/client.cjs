@@ -5,6 +5,8 @@
 //   cfn-mcp <path> --brief      print the direction of the project and stop, for hooks and scripts
 //   cfn-mcp <path> --check <gate> --task <id> | --phase <id>
 //                               run the command of a gate in this folder and save how it ended
+//   cfn-mcp <path> --architecture
+//                               look for links across the boundaries of the project, and fail when there are some
 //   cfn-mcp <path> --review     let the owner decide about proposals and gates, in a terminal
 const { accessSync, constants } = require('node:fs')
 const { connect } = require('node:net')
@@ -19,7 +21,7 @@ const args = process.argv.slice(2)
 const option = (name) => (args.includes(name) ? (args.splice(args.indexOf(name), 2)[1] ?? '') : undefined)
 const flag = (name) => args.includes(name) && !!args.splice(args.indexOf(name), 1)
 const [as, gate, task, phase] = ['--as', '--check', '--task', '--phase'].map(option)
-const [brief, review] = ['--brief', '--review'].map(flag)
+const [brief, review, architecture] = ['--brief', '--review', '--architecture'].map(flag)
 const string = { type: 'string' }
 const fields = {
   handle: string,
@@ -42,7 +44,6 @@ function tool(name, description, required = [], optional = []) {
       required,
       properties: Object.fromEntries([...required, ...optional].map((k) => [k, fields[k]])),
     },
-    outputSchema: { type: 'object', additionalProperties: true },
   }
 }
 const mapTools = [
@@ -202,7 +203,7 @@ async function route({ method, params }) {
     if (wrong) return failed(wrong)
     if (known(work?.tools))
       try {
-        return { content: [{ type: 'text', text: JSON.stringify(await work.call(params.name, given)) }] }
+        return { content: [{ type: 'text', text: await work.call(params.name, given) }] }
       } catch (error) {
         return failed(error.message)
       }
@@ -229,10 +230,13 @@ function leave() {
 }
 async function main() {
   if (brief) return console.log(await direction())
-  if (review || gate !== undefined) {
+  if (review || architecture || gate !== undefined) {
     if (!args[0]) throw Error('Name the map or the project file first.')
     if (review) return (await import('./project/review.mjs')).reviewHere(args[0])
-    process.exitCode = await (await import('./project/check.mjs')).checkGate(args[0], gate, { task, phase, as })
+    const checks = await import('./project/check.mjs')
+    process.exitCode = architecture
+      ? await checks.checkArchitecture(args[0])
+      : await checks.checkGate(args[0], gate, { task, phase, as })
     return
   }
   for await (const line of createInterface({ input: process.stdin })) {

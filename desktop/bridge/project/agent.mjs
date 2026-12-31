@@ -1,4 +1,5 @@
 import { short } from './context.mjs'
+import { Refusal } from './refusal.mjs'
 import { OWNER, sections } from './schema.mjs'
 import { put } from './store.mjs'
 
@@ -24,6 +25,10 @@ export class Agent {
     Object.assign(this, { store, name })
     // The version of each entry that this agent has seen, or wrote itself.
     this.seen = new Map()
+    // General entries that it got since it last started, so that nobody sends them for every task.
+    this.given = new Set()
+    this.answers = this.size = 0
+    this.stopped = {}
   }
 
   see(project, part, id) {
@@ -36,7 +41,8 @@ export class Agent {
     const known = this.seen.get(part + ' ' + id) ?? this.joined ?? Infinity
     if (!entry || (entry.revision ?? 0) <= known) return
     this.see(project, part, id)
-    throw Error(
+    throw new Refusal(
+      'overwrite',
       `Somebody else changed ${part} "${id}" after you read it. Now it is ${JSON.stringify(short(entry))}. Send your change again if it still fits.`
     )
   }
@@ -75,6 +81,15 @@ export class Agent {
     return agent
   }
 
+  // How much the tools told this agent, and what they refused. A refused change leaves no trace itself, so this is
+  // written along with the next one.
+  measure(data) {
+    const session = data.sessions?.find((entry) => entry.id === this.session)
+    if (!session) return
+    Object.assign(session, { answers: this.answers, size: this.size })
+    if (Object.keys(this.stopped).length) session.stopped = { ...this.stopped }
+  }
+
   // Note which tasks a session worked on.
   touch(data, task) {
     const session = data.sessions.find((entry) => entry.id === this.session)
@@ -85,6 +100,7 @@ export class Agent {
     const answer = this.store.change((data, project) => {
       this.join(data)
       const answer = edit(data, project)
+      this.measure(data)
       // What it wrote itself is no surprise later.
       const { revision } = data
       for (const part of Object.keys(sections))
@@ -101,6 +117,7 @@ export class Agent {
     if (!this.session) return
     this.store.change((data) => {
       const now = new Date().toISOString()
+      this.measure(data)
       const agent = data.agents?.find((entry) => entry.id === this.id)
       if (agent?.pid === process.pid) {
         delete agent.pid
@@ -110,9 +127,11 @@ export class Agent {
       const session = data.sessions?.find((entry) => entry.id === this.session)
       if (session && !session.ended_at) session.ended_at = now
       // A session that only looked around tells the next one nothing.
-      if (!this.wrote) data.sessions = data.sessions.filter((entry) => entry !== session)
+      if (!this.wrote && !session?.stopped) data.sessions = data.sessions.filter((entry) => entry !== session)
     })
     this.wrote = false
     this.session = undefined
+    this.answers = this.size = 0
+    this.stopped = {}
   }
 }

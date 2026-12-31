@@ -1,5 +1,8 @@
 import { Agent } from './agent.mjs'
+import { crossedBefore, guardArchitecture, uncheckedBecause, verdicts } from './architecture.mjs'
+import { closedTo } from './bounds.mjs'
 import { briefing, context, page, short } from './context.mjs'
+import { crossings } from './crossings.mjs'
 import { directive, gapsOf, nextStep } from './direction.mjs'
 import {
   covers,
@@ -15,6 +18,7 @@ import { discuss, settleReason } from './discuss.mjs'
 import { finish, guardGates, guardRemoval, plain } from './guard.mjs'
 import { stateOf } from './proof.mjs'
 import { openAbout } from './reasons.mjs'
+import { Refusal } from './refusal.mjs'
 import { save } from './save.mjs'
 import { nameOf, sections } from './schema.mjs'
 import { Store, put, remove, verify } from './store.mjs'
@@ -40,7 +44,11 @@ export function open(path, name, readMap, command = 'cfn-mcp') {
   }
   const mayStart = (project, task) => {
     const reasons = waitsFor(project, task)
-    if (reasons.length) throw Error('This task cannot start yet. ' + reasons.join(' '))
+    if (reasons.length)
+      throw new Refusal(
+        closedTo(project, task).length ? 'limit' : 'early',
+        'This task cannot start yet. ' + reasons.join(' ')
+      )
   }
   const view = (data) => store.view(data)
   // Every answer names the version of the file that it comes from.
@@ -55,17 +63,34 @@ export function open(path, name, readMap, command = 'cfn-mcp') {
       revision = data.revision
       return edit(data, project)
     })
-  const about = async (project, task, nodes = []) =>
-    context(project, { task, nodes }, await readMap([...(task?.nodes ?? []), ...nodes]), command)
+  const about = async (project, task, nodes = [], given = undefined) =>
+    context(project, { task, nodes }, await readMap([...(task?.nodes ?? []), ...nodes]), command, given)
+  // What the map beside the project file says about the architecture.
+  const look = () => crossings(store.path, read())
+  // Finished work adds no link across a boundary. After that, nobody needs to know any more what was there before.
+  const keepArchitecture = (data, after, id, checked) => {
+    const task = after.get('tasks', id)
+    guardArchitecture(after, task, checked)
+    if (task.status === 'done') put(data, 'tasks', id, { crossings: null })
+  }
+  const problems = (project, checked) => [
+    ...verdicts(project, checked)
+      .filter(({ state }) => state === 'broken')
+      .map(({ id, text }) => ({ section: 'architecture', id, text })),
+    ...problemsOf(project),
+  ]
 
   const calls = {
-    project_start({ role, doing }) {
+    async project_start({ role, doing }) {
+      const checked = await look()
       const project = store.change((data) => {
         me.join(data, { role, text: doing })
         revision = data.revision
         return view(data)
       })
-      const answer = briefing(project, me)
+      // Whoever starts again may have lost what it knew.
+      me.given.clear()
+      const answer = briefing(project, me, problems(project, checked))
       me.since = new Date().toISOString()
       return answer
     },
@@ -95,14 +120,32 @@ export function open(path, name, readMap, command = 'cfn-mcp') {
       return answer
     },
 
-    project_save({ part, id, fields, before, entries }) {
+    async project_save({ part, id, fields, before, entries }) {
       if (entries ? part || fields : !part || !(fields || (id && before)))
         throw Error('Pass either part and fields, or entries.')
       if (entries && (!entries.length || entries.length > MOST)) throw Error(`Pass 1 to ${MOST} entries.`)
+      const items = entries ?? [{ part, id, fields, before }]
+      const checked = items.some((item) => item?.fields?.status === 'done') ? await look() : undefined
       return change((data) => {
-        const saved = save(data, view, me, entries ?? [{ part, id, fields, before }])
+        const saved = save(data, view, me, items)
+        const after = view(data)
+        for (const { part, fields, entry } of saved)
+          if (part === 'tasks' && fields?.status === 'done') keepArchitecture(data, after, entry.id, checked)
+        // Somebody may have written down the same work in other words.
+        const similar = saved.flatMap((item) =>
+          (item.similar ?? []).map((other) => ({
+            to: item.entry.id,
+            id: other.id,
+            title: nameOf(other),
+            status: other.status,
+          }))
+        )
         const answer = saved.map(({ part, entry }) => (entry.id ? part + ' ' + entry.id : part))
-        return { saved: entries ? answer : short(saved[0].entry), next: nextStep(view(data), me.id) }
+        return {
+          saved: entries ? answer : short(saved[0].entry),
+          ...(similar.length > 0 && { similar: similar.slice(0, 10) }),
+          next: nextStep(after, me.id),
+        }
       })
     },
 
@@ -117,6 +160,7 @@ export function open(path, name, readMap, command = 'cfn-mcp') {
     },
 
     async task_claim({ id, node, take_over }) {
+      const checked = await look()
       const claimed = change((data, project) => {
         const mine =
           id === undefined && project.list('tasks').find((task) => task.agent === me.id && task.status === 'doing')
@@ -132,7 +176,8 @@ export function open(path, name, readMap, command = 'cfn-mcp') {
           )
         if (!take_over) {
           const holder = heldByOther(project, task)
-          if (holder) throw Error(holder + ' Choose another task, or use take_over if it was abandoned.')
+          if (holder)
+            throw new Refusal('duplicate', holder + ' Choose another task, or use take_over if it was abandoned.')
           if (task.status === 'done') throw Error('This task is done. Use take_over to reopen it.')
         }
         mayStart(project, task)
@@ -143,24 +188,37 @@ export function open(path, name, readMap, command = 'cfn-mcp') {
           me.id
         )
         const claimed_at = again ? undefined : new Date().toISOString()
-        put(data, 'tasks', task.id, { status: 'doing', agent: me.id, claimed_at, done_at: null })
+        put(data, 'tasks', task.id, {
+          status: 'doing',
+          agent: me.id,
+          claimed_at,
+          done_at: null,
+          // What crossed a boundary before the work began stays known until it is done, whoever goes on with it.
+          crossings: task.crossings ?? crossedBefore(checked),
+        })
         me.touch(data, task.id)
         return { id: task.id, project: view(data) }
       })
-      const { task, ...rest } = await about(claimed.project, taskIn(claimed.project, claimed.id))
+      const { task, ...rest } = await about(claimed.project, taskIn(claimed.project, claimed.id), [], me.given)
+      const concerned = new Set(rest.boundaries?.map(({ id }) => id))
+      const broken = verdicts(claimed.project, checked).filter(
+        ({ id, state }) => state === 'broken' && concerned.has(id)
+      )
       return {
         claimed: task,
         next: 'Work within what follows and within the fixed rules of project_start. Report steps, evidence and notes with task_report.',
+        ...(broken.length > 0 && { broken_already: broken.map(({ id, text }) => `${id}: ${text}`) }),
         ...rest,
       }
     },
 
-    task_report({ id, status, reason, steps = [], evidence = [], notes = [] }) {
+    async task_report({ id, status, reason, steps = [], evidence = [], notes = [] }) {
+      const checked = ['done', 'review'].includes(status) ? await look() : undefined
       return change((data, project) => {
         const now = new Date().toISOString()
         const task = taskIn(project, id)
         const holder = heldByOther(project, task)
-        if (holder) throw Error(holder + ' Use task_claim with take_over first.')
+        if (holder) throw new Refusal('duplicate', holder + ' Use task_claim with take_over first.')
         // The numbers of the steps, for example, may stand for something else by now.
         if (steps.length || status) me.unchanged(project, 'tasks', id)
         // Work cannot count before its turn, whether somebody claimed it or not.
@@ -197,12 +255,15 @@ export function open(path, name, readMap, command = 'cfn-mcp') {
         const after = view(data)
         if (status === 'done') finish(after, 'tasks', id)
         const latest = after.get('tasks', id)
+        const unchecked = checked && uncheckedBecause(checked, latest)
+        if (checked) keepArchitecture(data, after, id, checked)
         const phase = treeOf(after).phaseOf.get(id)
         const gates = phase
           ? gatesAfter(after, phase).filter((gate) => stateOf(after, gate, { phase }) !== 'passed')
           : []
         return {
           task: short(latest),
+          ...(unchecked && { architecture: unchecked }),
           ...(status !== 'done' && { missing: missingFor(after, latest) }),
           now_ready: readyTasks(after)
             .filter((entry) => !before.has(entry.id))
@@ -230,11 +291,13 @@ export function open(path, name, readMap, command = 'cfn-mcp') {
       })
     },
 
-    project_check() {
+    async project_check() {
+      const checked = await look()
       const project = read()
       return {
         next: nextStep(project, me.who(project.list('agents'))),
-        attention: problemsOf(project),
+        attention: problems(project, checked),
+        ...(checked.why && { architecture: 'Not checked. ' + checked.why }),
         gaps: gapsOf(project),
       }
     },
@@ -251,8 +314,19 @@ export function open(path, name, readMap, command = 'cfn-mcp') {
   }
   return {
     call: async (tool, args) => {
-      const answer = await calls[tool](args)
-      return { revision, ...answer }
+      const tell = (text) => {
+        me.answers++
+        me.size += text.length
+        return text
+      }
+      try {
+        const answer = await calls[tool](args)
+        return tell(JSON.stringify({ revision, ...answer }))
+      } catch (error) {
+        tell(error.message)
+        if (error instanceof Refusal) me.stopped[error.kind] = (me.stopped[error.kind] ?? 0) + 1
+        throw error
+      }
     },
     direction() {
       const project = read()

@@ -6,6 +6,7 @@
 //   @part, @part*                    one or several entries of another part
 //   [a, b, c]                        one of these words, the first is assumed when it is missing
 //   flag, number, fields             yes or no, a whole number, the fields of another entry
+//   counts                           whole numbers with a name
 export const sections = {
   goals: {
     one: 'goal',
@@ -52,6 +53,8 @@ export const sections = {
       agent: '@agents',
       claimed_at: 'time',
       done_at: 'time',
+      // The links across boundaries that were there when the work began. The tools fill this in.
+      crossings: 'words',
     },
   },
   issues: {
@@ -197,7 +200,18 @@ export const sections = {
   sessions: {
     one: 'session',
     about: 'What each session did and what comes next. The tools fill this in.',
-    fields: { title: 'line', text: 'text', next: 'text', agent: '@agents', ended_at: 'time', tasks: '@tasks*' },
+    fields: {
+      title: 'line',
+      text: 'text',
+      next: 'text',
+      agent: '@agents',
+      ended_at: 'time',
+      tasks: '@tasks*',
+      // What the tools refused, by kind, and how many answers they gave with how many characters.
+      stopped: 'counts',
+      answers: 'number',
+      size: 'number',
+    },
   },
 }
 // Every entry can carry these.
@@ -238,6 +252,10 @@ function fault(kind, value) {
     return isList(value, isMessage) ? '' : `must be a list of {"text", "by", "at", "kind": ${stances.join('|')}}`
   if (kind === 'flag') return typeof value === 'boolean' ? '' : 'must be true or false'
   if (kind === 'number') return Number.isSafeInteger(value) && value >= 0 ? '' : 'must be a whole number'
+  if (kind === 'counts')
+    return value && typeof value === 'object' && Object.values(value).every((count) => !fault('number', count))
+      ? ''
+      : 'must hold whole numbers'
   if (kind === 'fields')
     return value && typeof value === 'object' && !Array.isArray(value) ? '' : 'must hold fields and their values'
   if (kind === 'words' || kind === 'nodes' || kind.endsWith('*'))
@@ -271,17 +289,18 @@ export function check(section, entry, strict = false) {
  *   role?: string, from?: string, to?: string, created_at?: string, updated_at?: string, claimed_at?: string,
  *   done_at?: string, seen_at?: string, left_at?: string, ended_at?: string, proof?: string, source?: string, part?: string,
  *   entry?: string, rule?: string, change?: Record<string, unknown>, before?: string, removes?: boolean, answer?: string,
- *   revision?: number, seal?: string
+ *   revision?: number, seal?: string, crossings?: string[], stopped?: Record<string, number>, answers?: number,
+ *   size?: number
  * }} Entry
  * @typedef {{
- *   name: string, summary: string, revision: number, list: (section: Section) => Entry[],
+ *   name: string, summary: string, revision: number, size: number, list: (section: Section) => Entry[],
  *   get: (section: Section, id?: string) => Entry | undefined
  * }} Project
  */
 
 // Read a project file. Errors name the entry and the field.
 /** @param {string} source @returns {Project} */
-export const parse = (source) => from(load(source))
+export const parse = (source) => from(load(source), source.length)
 
 /** @param {string} source */
 export function load(source) {
@@ -293,8 +312,8 @@ export function load(source) {
 }
 
 // The same for data that was read already.
-/** @param {any} data @returns {Project} */
-export function from(data) {
+/** @param {any} data @param {number} [size] how many characters the file has @returns {Project} */
+export function from(data, size = 0) {
   if (data?.version !== 1 || !isText(data.project, 300))
     throw Error('A project file needs "version": 1 and a "project" name.')
   if (data.summary !== undefined && !isText(data.summary, lengths.text)) throw Error('The summary must be a text.')
@@ -319,6 +338,7 @@ export function from(data) {
     name: data.project,
     summary: data.summary ?? '',
     revision: data.revision ?? 0,
+    size,
     list: (section) => lists.get(section),
     get: (section, id) => (id === undefined ? undefined : places.get(section).get(id)),
   }

@@ -60,3 +60,25 @@
   width: 13px;
   color: var(--muted);
 }
+.effect {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 2px 24px;
+  margin: 0;
+}
+.effect > div {
+  display: grid;
+  grid-template-columns: 128px 1fr;
+  gap: 10px;
+  padding: 6px 9px;
+  font-size: 13px;
+}
+.effect dt {
+  font-weight: 600;
+}
+.effect dd {
+  margin: 0;
+}
+.effect dd::first-letter {
+  text-transform: uppercase;
+}

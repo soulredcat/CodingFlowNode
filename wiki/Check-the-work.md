@@ -11,7 +11,8 @@ A task only becomes **done** when all of this is true, no matter how an agent wr
 - the tasks it needs are done, and the gates of the phases before it have passed,
 - all its steps and subtasks are finished,
 - something shows the result: a passed test, a commit, a benchmark or a review,
-- every gate for the task has passed.
+- every gate for the task has passed,
+- the work added no link across a [boundary of the architecture](#keep-the-architecture).
 
 A task that is opened again needs new evidence. If somebody edits the file by hand, or a later check fails, the task stays in the list but appears under **Needs attention** with the reason.
 
@@ -57,6 +58,24 @@ node /opt/CodingFlowNode/resources/bin/cfn-mcp /path/to/shop.project.json --chec
 If one run shows several tasks, claim them first and name them all: `--task task4,task5`. A result from before a task was claimed does not count for it. Use `--phase phase2` for a gate after a phase. The end of the output, the time and the commit are saved as evidence, and the command ends with the same code as the check. Do not print passwords or keys in a check, because every agent can read its output.
 
 This runs whatever the gate names in `check`. If you allow agents to use `--check` without asking you, you allow every command that is written in a gate.
+
+## Keep the architecture
+
+An architecture entry with `from` and `to` says that the first part must not use the second. The tools look at the map beside the project file, `shop.cfn` or `shop.json`, and read nothing but the links between these two parts.
+
+1. When an agent takes a task, the tools remember which links cross a boundary already.
+2. When it reports the task as finished, a **new** link across a boundary refuses it and is named. Old ones are not held against it.
+3. The agent removes the link, or proposes to you that the boundary should change.
+
+This only works if the map is written again after the code has changed, for example by the same script that made it. If the map is older than the work, the task can be finished, but the answer says that nobody checked its boundaries.
+
+To check all boundaries yourself, in a gate or on a build server:
+
+```bash
+node /opt/CodingFlowNode/resources/bin/cfn-mcp /path/to/shop.project.json --architecture
+```
+
+The command fails when a link crosses a boundary, or when it could not check one.
 
 ## What only you decide
 

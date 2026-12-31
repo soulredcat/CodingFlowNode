@@ -12,7 +12,8 @@ const ROOM = 24000
 const sizeOf = (value) => Buffer.byteLength(JSON.stringify(value) ?? '')
 
 // Dates and authors matter to people more than to the next step of an agent.
-export const short = ({ created_at, updated_at, by, claimed_at, pid, revision, seal, ...entry }) => entry
+export const short = ({ created_at, updated_at, by, claimed_at, pid, revision, seal, crossings, ...entry }) =>
+  entry
 const brief = (entry) => ({ id: entry.id, title: nameOf(entry) })
 
 // A discussion can grow long. The latest messages matter most.
@@ -45,7 +46,7 @@ const rule = (entry) => ({ ...short(entry), ...(!isGranted(entry) && { waits_for
 
 const NEWS = ['sessions', 'agents', 'evidence']
 // What an agent needs to know before it picks its work.
-export function briefing(p, me) {
+export function briefing(p, me, attention = rules.problemsOf(p)) {
   const tasks = p.list('tasks')
   const notes = newest(p.list('notes'))
   const holder = (task) => {
@@ -70,7 +71,7 @@ export function briefing(p, me) {
   const { phases } = treeOf(p)
   const path = around(phases, currentPhase(p)?.id).map((phase) => phase.id)
   const near = phases.order.filter(({ id, parent }) => !phases.places.get(id)?.depth || path.includes(parent))
-  return fit(answer, {
+  const told = fit(answer, {
     yours: tasks
       .filter((task) => task.agent === me.id && task.status !== 'done')
       .map((task) => ({
@@ -100,7 +101,7 @@ export function briefing(p, me) {
         open_because: reasonsFor(p, 'roadmap', phase).slice(0, 3),
       }),
     })),
-    attention: rules.problemsOf(p).slice(0, 20),
+    attention: attention.slice(0, 20),
     working: tasks.filter((task) => task.status === 'doing').map((task) => ({ ...brief(task), ...holder(task) })),
     ready: rules
       .readyTasks(p)
@@ -114,21 +115,50 @@ export function briefing(p, me) {
       .sort((a, b) => (a.entry.updated_at < b.entry.updated_at ? 1 : -1))
       .slice(0, 15)
       .map(({ section, entry }) => ({ part: section, ...brief(entry), by: entry.by })),
-    last_sessions: newest(p.list('sessions').filter((session) => session.text))
+    last_sessions: handovers(p)
       .slice(0, 3)
-      .map(short),
+      .map(({ stopped, answers, size, ...session }) => short(session)),
     gaps: gapsOf(p).slice(0, 10),
     info: p.list('info').map(short),
   })
+  remember(p, told, me.given)
+  return told
+}
+
+// What earlier sessions left. One that broke off says nothing itself, but its open tasks do.
+function handovers(p) {
+  const open = (id) => !['done', undefined].includes(p.get('tasks', id)?.status)
+  const gone = ({ ended_at, agent }) =>
+    ended_at || rules.presenceOf(p.get('agents', agent) ?? { id: '' }) !== 'active'
+  return newest(p.list('sessions')).flatMap((session) => {
+    if (session.text) return session
+    const tasks = session.tasks?.filter(open) ?? []
+    if (!tasks.length || !gone(session)) return []
+    return { ...session, tasks, text: 'It broke off without a summary. These tasks are still open.' }
+  })
+}
+
+// General entries are the same for every task. An agent gets them once, and later only their number.
+const general = {
+  info: 'info',
+  limits: 'limits',
+  goals: 'goals',
+  general_memory: 'memory',
+  general_decisions: 'decisions',
+}
+const keyOf = (p, name, { id }) => `${general[name]} ${id} ${p.get(general[name], id)?.revision ?? 0}`
+function remember(p, answer, given) {
+  for (const name of Object.keys(general))
+    for (const entry of answer[name] ?? []) given?.add(keyOf(p, name, entry))
 }
 
 // Everything recorded that concerns a task or some symbols, and nothing else.
-export function context(p, { task, nodes = [] }, map = {}, command = 'cfn-mcp') {
+export function context(p, { task, nodes = [] }, map = {}, command = 'cfn-mcp', given = undefined) {
   const item = task ?? { id: '' }
   const place = { ...item, nodes: [...(item.nodes ?? []), ...nodes] }
   const about = (section) => rules.about(p.list(section), place)
   const touches = (part) => place.nodes.some((id) => rules.covers(part, id) || rules.covers(id, part))
-  const general = (section) => p.list(section).filter((entry) => !entry.nodes && !entry.tasks)
+  const everywhere = (section) => p.list(section).filter((entry) => !entry.nodes && !entry.tasks)
   const chain = (section, id) => {
     const found = []
     for (let entry = p.get(section, id); entry && !found.includes(entry); entry = p.get(section, entry.parent))
@@ -156,7 +186,7 @@ export function context(p, { task, nodes = [] }, map = {}, command = 'cfn-mcp') 
     also_working_here: others
       .filter((other) => other.nodes?.some(touches))
       .map((other) => ({ ...brief(other), agent: other.agent })),
-    rules: byStrictness([...about('rules'), ...general('rules')]).map(rule),
+    rules: byStrictness([...about('rules'), ...everywhere('rules')]).map(rule),
     boundaries: p
       .list('architecture')
       .filter(({ from, to }) => (!from && !to) || [from, to].some((part) => part && touches(part)))
@@ -204,13 +234,23 @@ export function context(p, { task, nodes = [] }, map = {}, command = 'cfn-mcp') 
       .slice(0, 3)
       .map(short),
     info: p.list('info').map(short),
-    general_memory: newest(general('memory')).map(short),
+    general_memory: newest(everywhere('memory')).map(short),
     // Titles are enough to know which of them to look up with project_list.
-    general_decisions: newest(general('decisions').filter((decision) => decision.status === 'accepted')).map(
+    general_decisions: newest(everywhere('decisions').filter((decision) => decision.status === 'accepted')).map(
       brief
     ),
   }
-  return fit(answer, parts, { general_memory: 20, general_decisions: 30 })
+  const again = {}
+  if (given)
+    for (const name of Object.keys(general)) {
+      const fresh = parts[name].filter((entry) => !given.has(keyOf(p, name, entry)))
+      if (fresh.length < parts[name].length) again[name] = parts[name].length - fresh.length
+      parts[name] = fresh
+    }
+  if (Object.keys(again).length) answer.already_given = again
+  const told = fit(answer, parts, { general_memory: 20, general_decisions: 30 })
+  remember(p, told, given)
+  return told
 }
 
 // Entries that match, in pages.

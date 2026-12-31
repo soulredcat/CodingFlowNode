@@ -13,6 +13,7 @@ import { plural } from '../../domain/model'
 import { ago, keyOf, type Page, type Project, type Section } from '../../domain/work'
 import { Bar, Chip, Line, nameOf } from './bits'
 import { Direction, Gaps } from './Direction'
+import { Effect } from './Effect'
 
 function Panel({
   title,
@@ -170,6 +171,11 @@ export function Overview({ m, project, scoped, now }: Props) {
           {!here.length && <p className="none">No agent is connected.</p>}
         </Panel>
       </div>
+      {scoped === project && project.list('sessions').length > 0 && (
+        <Panel m={m} title="Measured results">
+          <Effect m={m} project={project} now={now} />
+        </Panel>
+      )}
       {left.length > 0 && (
         <Panel m={m} title="Last sessions" page="sessions">
           {left.slice(0, 3).map((session) => (
