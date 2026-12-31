@@ -13,14 +13,17 @@ import { locationOf, proof, pathTo, type SymbolNode, type Relation } from '../..
 import type { MapState } from '../../domain/useMap'
 import { Kind } from '../panels/Tree'
 import { linkTone, legendEntries, type Route, type ColorMode } from '../../domain/routes'
-import { layout } from './layout'
+import { layout, paint } from './layout'
+import { Link } from './Link'
 
 function Card({ data }: NodeProps) {
   const symbol = data.symbol as SymbolNode
   const route = data.route as Route
   return (
     <div
-      className={'card ' + (data.active ? 'active ' : '') + (symbol.planned ? 'planned' : '')}
+      className={['card', data.active && 'active', data.compact && 'compact', symbol.planned && 'planned']
+        .filter(Boolean)
+        .join(' ')}
       data-tone={route.tone}
       data-role={route.role}
       title={symbol.label + ' · ' + locationOf(symbol) + ' · ' + route.role}
@@ -44,6 +47,7 @@ function Card({ data }: NodeProps) {
   )
 }
 const types = { card: Card }
+const linkTypes = { link: Link }
 
 function Zoom() {
   const { zoomIn, zoomOut, fitView } = useReactFlow()
@@ -105,9 +109,11 @@ export function MapCanvas({ m }: { m: MapState }) {
   const [highlight, setHighlight] = useState('')
   const [hovered, setHovered] = useState('')
   const [selected, setSelected] = useState<Relation[]>([])
-  const { nodes, edges, limited } = useMemo(
-    () => layout(graph, routes, colorBy, view.inspect || view.id, highlight, hovered),
-    [graph, routes, colorBy, view.id, view.inspect, highlight, hovered]
+  const scene = useMemo(() => layout(graph, routes), [graph, routes])
+  const selectedId = view.inspect || view.id
+  const { nodes, edges } = useMemo(
+    () => paint(scene, routes, { mode: colorBy, selected: selectedId, highlight, hovered }),
+    [scene, routes, colorBy, selectedId, highlight, hovered]
   )
   const labels = new Map(graph.nodes.map((n) => [n.id, n.label]))
   const edge = selected[0]
@@ -120,6 +126,7 @@ export function MapCanvas({ m }: { m: MapState }) {
             nodes={nodes}
             edges={edges}
             nodeTypes={types}
+            edgeTypes={linkTypes}
             fitView
             fitViewOptions={{ padding: '6%', maxZoom: 1.15 }}
             minZoom={0.15}
@@ -148,7 +155,7 @@ export function MapCanvas({ m }: { m: MapState }) {
           />
           <Zoom />
         </ReactFlowProvider>
-        {limited && (
+        {scene.limited && (
           <button className="limit" onClick={() => m.update({ table: true })}>
             Dense map · Show all loaded rows <ArrowRight />
           </button>

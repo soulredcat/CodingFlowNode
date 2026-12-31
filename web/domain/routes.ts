@@ -18,11 +18,28 @@ function reachable(graph: Answer, root: string, reverse: boolean) {
     if (!links.has(a)) links.set(a, [])
     links.get(a)!.push(b)
   }
-  const seen = new Set([root])
-  for (const id of seen) {
-    for (const next of links.get(id) ?? []) seen.add(next)
+  const steps = new Map([[root, 0]])
+  for (const [id, step] of steps) {
+    for (const next of links.get(id) ?? []) if (!steps.has(next)) steps.set(next, step + 1)
   }
-  return seen
+  return steps
+}
+
+// Columns follow call direction. Symbols off the route sit one step from the card that links to them.
+function columns(graph: Answer, incoming: Map<string, number>, outgoing: Map<string, number>) {
+  const ranks = new Map<string, number>()
+  for (const { id } of graph.nodes) {
+    const ahead = outgoing.get(id) ?? Infinity
+    const behind = incoming.get(id) ?? Infinity
+    if (ahead < Infinity || behind < Infinity) ranks.set(id, ahead <= behind ? ahead : -behind)
+  }
+  for (const [id, rank] of ranks) {
+    for (const { from, to } of graph.edges) {
+      if (from === id && !ranks.has(to)) ranks.set(to, rank + 1)
+      if (to === id && !ranks.has(from)) ranks.set(from, rank - 1)
+    }
+  }
+  return ranks
 }
 
 function fileTone(file: string, taken: Set<Tone>) {
@@ -51,6 +68,7 @@ function fileColors(nodes: SymbolNode[]) {
 export function routeColors(graph: Answer, root: string, mode: ColorMode) {
   const incoming = reachable(graph, root, true)
   const outgoing = reachable(graph, root, false)
+  const ranks = columns(graph, incoming, outgoing)
   const trace = graph.path
   const files = mode === 'file' ? fileColors(graph.nodes) : new Map<string, Tone>()
   const routes = new Map<string, Route>()
@@ -58,8 +76,7 @@ export function routeColors(graph: Answer, root: string, mode: ColorMode) {
     const id = node.id
     const before = incoming.has(id)
     const after = outgoing.has(id)
-    const distance = graph.distances[id] ?? 1
-    const rank = trace.length ? trace.indexOf(id) : id === root ? 0 : before ? -distance : distance
+    const rank = trace.length ? trace.indexOf(id) : (ranks.get(id) ?? 1)
     let role: string
     let tone: Tone
     if (trace.length > 1) {
@@ -93,10 +110,13 @@ export function routeColors(graph: Answer, root: string, mode: ColorMode) {
 
 export function linkTone(source: Route, target: Route, mode: ColorMode) {
   if (mode === 'file') return target.tone
-  if (source === target || source.role === 'Cycle' || target.role === 'Cycle') return 'rose'
+  const looped = ({ role }: Route) => role === 'Cycle' || role === 'Focus'
+  if (source === target || (looped(source) && looped(target))) return 'rose'
   if (source.role === 'Start' && target.role === 'Via') return source.tone
   if (target.role === 'End' || source.role === 'Via') return target.tone
-  return Math.abs(source.rank) > Math.abs(target.rank) ? source.tone : target.tone
+  if (target.role === 'External') return target.tone
+  if (source.role === 'Related' || target.role === 'Related') return 'slate'
+  return source.role === 'Incoming' ? source.tone : target.tone
 }
 
 export function legendEntries(routes: Route[]) {

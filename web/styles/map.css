@@ -70,6 +70,30 @@
   color: var(--sub);
   margin-left: 29px;
 }
+.card.compact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  height: 64px;
+  padding: 6px 13px;
+  gap: 3px 8px;
+}
+.card.compact > div:not(.route-role, .react-flow__handle) {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  min-width: 0;
+}
+.card.compact .route-role {
+  grid-area: 2 / 2;
+  font-size: 10px;
+  gap: 4px;
+}
+.card.compact > span {
+  grid-area: 2 / 1;
+}
+.card.compact strong {
+  font-size: 16px;
+}
 .card .react-flow__handle {
   opacity: 0;
 }
