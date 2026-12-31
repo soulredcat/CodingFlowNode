@@ -58,13 +58,17 @@ function commit() {
   }
 }
 
-// What the command is about: a task for a task gate, a phase for a phase gate.
+// What the command is about: a phase for a phase gate, and tasks for a task gate, since one run can show several.
 function placeOf(project, gate, { task, phase }) {
   if (gate.applies === 'task') {
-    const entry = project.get('tasks', task)
-    if (!entry) throw Error(`Name the task with --task. ${task ? `tasks has no "${task}".` : ''}`.trim())
-    if (!gatesOf(project, entry).includes(gate)) throw Error(`Gate ${gate.id} does not apply to ${task}.`)
-    return { tasks: [task] }
+    const tasks = [...new Set((task ?? '').split(',').filter(Boolean))]
+    if (!tasks.length) throw Error('Name the task with --task, or several with commas between them.')
+    for (const id of tasks) {
+      const entry = project.get('tasks', id)
+      if (!entry) throw Error(`tasks has no "${id}".`)
+      if (!gatesOf(project, entry).includes(gate)) throw Error(`Gate ${gate.id} does not apply to ${id}.`)
+    }
+    return { tasks }
   }
   const id = phase ?? gate.phase
   if (!project.get('roadmap', id)) throw Error('Name the phase with --phase.')
@@ -99,7 +103,7 @@ export async function checkGate(path, id, { task, phase, as }) {
   const where = `in the folder ${basename(process.cwd())}${ref ? `, at commit ${ref}${changed ? ' with changes that are not committed' : ''}` : ''}`
   const entry = store.change((data, latest) => {
     if (latest.get('gates', id)?.check !== gate.check) throw Error(`Gate ${id} changed while its command ran.`)
-    const by = as ?? latest.get('tasks', task)?.agent
+    const by = as ?? latest.get('tasks', place.tasks?.[0])?.agent
     const entry = put(
       data,
       'evidence',

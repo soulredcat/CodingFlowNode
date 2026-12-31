@@ -70,7 +70,7 @@ test('a task that was finished by hand is noticed', async (t) => {
   data.evidence = [{ id: 'e', ...passed('Trust me'), tasks: ['task1'], source: 'owner' }]
   writeFileSync(file, JSON.stringify(data))
   const { next, attention } = await me.call('project_check')
-  assert.match(attention[0].text, /^Counts as done, but: It needs passed evidence/)
+  assert.match(attention[0].text, /^Counts as done, but: Its evidence was not written by the tools/)
   assert.match(next, /^Look at task1 "Pay"/)
   await assert.rejects(me.call('task_report', { id: 'task1', status: 'done' }), /passed evidence.*|Step "Write"/)
 })
@@ -170,13 +170,16 @@ test('a gate with a command only believes the command', async (t) => {
   for (const [args, reason] of [
     [['nothing'], /gates has no "nothing". It has gate1/],
     [['gate1'], /Name the task/],
-    [['gate1', '--task', 'task9'], /tasks has no "task9"/],
+    [['gate1', '--task', 'task1,task9'], /tasks has no "task9"/],
     [['gate2', '--task', 'task1'], /Gate gate2 does not apply to task1/],
   ]) {
     const { status, stderr } = check(file, ...args)
     assert.equal(status, 1)
     assert.match(stderr, reason)
   }
+  // One run can show that several tasks work.
+  assert.equal(check(file, 'gate1', '--task', 'task2,task1,task2').status, 0)
+  assert.deepEqual(read(file).evidence.at(-1).tasks, ['task2', 'task1'])
 })
 
 test('a gate without a command needs somebody else to look', async (t) => {
@@ -304,7 +307,11 @@ test('only what the tools wrote counts as passed, but a failure always counts', 
     'unknown',
     'unknown',
   ])
-  assert.equal(doubts({ ...good, title: 'Better' }).length, 1)
+  // It says which way out there is: somebody has to confirm the result, or there is none at all.
+  const { seal, ...bare } = good
+  assert.match(doubts({ ...good, title: 'Better' }).join(), /not written by the tools.*--review/)
+  assert.match(doubts(bare).join(), /not written by the tools/)
+  assert.match(doubts({ ...good, result: 'info' }).join(), /^It needs passed evidence/)
   assert.match(
     doubts(good, { id: 'f', title: 'No', result: 'failed', tasks: ['t'], created_at: time(2) })[0],
     /last check failed/

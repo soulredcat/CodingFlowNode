@@ -1,4 +1,4 @@
-import { proofOf, stateOf, time, wants } from './proof.mjs'
+import { proofOf, stateOf, time, trustOf, wants } from './proof.mjs'
 import { nameOf, sections } from './schema.mjs'
 import { isIntact, sealed } from './seal.mjs'
 import { around, tasksOf, treeOf } from './tree.mjs'
@@ -112,13 +112,16 @@ function openParts(p, task) {
 }
 
 export const unproven = 'It needs passed evidence that shows the result, such as a test, a commit or a review.'
+const unsure =
+  'Its evidence was not written by the tools. The owner can confirm it with cfn-mcp --review, or a newer result replaces it.'
 // Nothing counts as done without a result that shows it. A task with subtasks rests on theirs.
 /** @param {Project} p @param {Entry} task @param {number} [since] */
 function openProof(p, task, since) {
   const proof = partsOf(p, task).length ? 'proven' : proofOf(p, task, since)
   if (proof === 'failed') return ['Its last check failed, so newer evidence has to show that it passes.']
   if (proof === 'proven') return []
-  return [unproven]
+  const found = (treeOf(p).evidence.get(task.id) ?? []).filter((entry) => entry.result === 'passed')
+  return [found.some((entry) => trustOf(p, entry, { task }) === 'unknown') ? unsure : unproven]
 }
 
 // Why a task cannot count as done yet.

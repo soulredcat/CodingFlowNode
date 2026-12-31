@@ -54,7 +54,7 @@ Agents get the exact line together with their task. You can run it as well, in t
 node /opt/CodingFlowNode/resources/bin/cfn-mcp /path/to/shop.project.json --check gate1 --task task4
 ```
 
-Use `--phase phase2` for a gate after a phase. The end of the output, the time and the commit are saved as evidence, and the command ends with the same code as the check. Do not print passwords or keys in a check, because every agent can read its output.
+If one run shows several tasks, name them all: `--task task4,task5`. Use `--phase phase2` for a gate after a phase. The end of the output, the time and the commit are saved as evidence, and the command ends with the same code as the check. Do not print passwords or keys in a check, because every agent can read its output.
 
 This runs whatever the gate names in `check`. If you allow agents to use `--check` without asking you, you allow every command that is written in a gate.
 
@@ -68,7 +68,7 @@ Decide in your own terminal:
 node /opt/CodingFlowNode/resources/bin/cfn-mcp /path/to/shop.project.json --review
 ```
 
-It shows one thing after another: proposals with the old and the new words, entries that were changed by hand, and gates that wait for your word. Answer with `y` or `n`, or press Enter to decide later. **Connect agents** shows this line for your project.
+It shows one thing after another: proposals with the old and the new words, entries that were changed by hand or come from a version before this check, and gates that wait for your word. Answer with `y` or `n`, or press Enter to decide later. **Connect agents** shows this line for your project.
 
 ## What this cannot do
 

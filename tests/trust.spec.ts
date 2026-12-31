@@ -79,7 +79,7 @@ test('every result says where it comes from', async ({ page }) => {
   const details = page.locator('.inspector')
   await expect(details).toContainText('does not count as passed')
   await details.getByRole('button', { name: 'Promised' }).click()
-  await expect(details).toContainText('Reported as done, but: It needs passed evidence')
+  await expect(details).toContainText('Reported as done, but: Its evidence was not written by the tools')
   await menu(page, 'Tasks').click()
   await page.locator('.task', { hasText: 'Add up' }).click()
   await expect(details).toContainText('Done, with passed evidence.')
