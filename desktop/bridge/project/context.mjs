@@ -1,5 +1,5 @@
 import { byStrictness, isBound, isGranted } from './bounds.mjs'
-import { charter } from './charter.mjs'
+import { charter, helper } from './charter.mjs'
 import { nameOf, sections } from './schema.mjs'
 import { around, goalOf, treeOf } from './tree.mjs'
 import { currentPhase, gapsOf, nextStep } from './direction.mjs'
@@ -59,7 +59,12 @@ export function briefing(p, me, attention = rules.problemsOf(p)) {
     you: me.id,
     next: nextStep(p, me.id),
     // These hold in every project, and nothing in this file changes them.
-    fixed_rules: { you_may: charter.may, ask_the_owner_first: charter.ask, never: charter.never },
+    fixed_rules: {
+      absolute: charter.absolute,
+      you_may: charter.may,
+      ask_the_owner_first: charter.ask,
+      never: charter.never,
+    },
     entries: Object.fromEntries(
       Object.keys(sections)
         .map((section) => [section, p.list(section).length])
@@ -167,6 +172,8 @@ export function context(p, { task, nodes = [] }, map = {}, command = 'cfn-mcp', 
   }
   const [phase, ...outer] = around(treeOf(p).phases, treeOf(p).phaseOf.get(item.id))
   const answer = {
+    // Agents lose what they read at the start of a long session, so this comes with every task.
+    absolute: helper,
     ...(task && { task: short(task) }),
     ...(phase && { phase: short(phase) }),
     ...(Object.keys(map).length && { map }),

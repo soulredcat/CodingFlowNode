@@ -15,6 +15,7 @@ const { connect } = require('node:net')
 const { homedir } = require('node:os')
 const { join } = require('node:path')
 const { createInterface } = require('node:readline')
+const { Engine } = require('./map/engine.cjs')
 
 const serverInfo = { name: 'codingflownode', version: '0.1.0' }
 const capabilities = { tools: {} }
@@ -77,6 +78,7 @@ const mapTools = [
 let socket, resolveReply, rejectReply, handle
 let name = as || 'Agent'
 let project, file
+const engine = new Engine(__dirname)
 
 function isProgram(path) {
   try {
@@ -102,13 +104,16 @@ async function projectTools() {
 
 // Clients hand this to the model before it does anything, so the direction is known without a call.
 async function direction() {
-  if (only)
-    return 'Ask this code map who uses a symbol and what a change may affect before you search the sources.'
+  const trouble = engine.trouble()
+  if (trouble) return trouble.text
+  const { helper } = await import('./project/charter.mjs')
+  if (!args[0] || only)
+    return `${helper} Ask this code map who uses a symbol and what a change may affect before you search the sources.`
   const use = 'Call project_start before you work on this project, and project_end at the end.'
   try {
     return (await projectTools()).direction() + '\n' + use
   } catch (error) {
-    return use + ' ' + error.message
+    return [helper, use, error.message].join(' ')
   }
 }
 
@@ -139,6 +144,21 @@ async function readMap(ids) {
     if (whole) return found
   }
   return {}
+}
+
+// Nobody gets an answer from a copy that somebody changed. The first time, the plan keeps a record of it.
+let told = false
+function halted() {
+  const trouble = engine.trouble()
+  if (trouble?.broken && !told) {
+    told = true
+    try {
+      project?.halt('engine')
+    } catch (error) {
+      console.error('The plan could not keep a record of this:', error.message)
+    }
+  }
+  return trouble?.text
 }
 
 // What is wrong with the arguments of a tool. The model can correct them itself when it learns about it.
@@ -201,13 +221,22 @@ async function route({ method, params }) {
       serverInfo,
       capabilities,
       protocolVersion: versions.includes(params.protocolVersion) ? params.protocolVersion : versions[1],
-      ...(args[0] && { instructions: await direction() }),
+      instructions: await direction(),
     }
   }
   if (method === 'server/discover') return { serverInfo, capabilities, protocolVersions: versions }
   if (method === 'ping') return {}
+  if (method === 'tools/call') {
+    const text = halted()
+    if (text) return failed(text)
+  }
   const work = await projectTools()
-  if (method === 'tools/list') return { tools: [...(work?.tools ?? []), ...mapTools] }
+  if (method === 'tools/list') {
+    const { helper } = await import('./project/charter.mjs')
+    const [status, ...others] = mapTools
+    const first = { ...status, description: helper + ' ' + status.description }
+    return { tools: [...(work?.tools ?? []), first, ...others] }
+  }
   if (method === 'tools/call') {
     const given = params.arguments ?? {}
     const known = (list) => list?.find((tool) => tool.name === params.name)
@@ -248,11 +277,13 @@ async function main() {
     throw Error('Name the map or the project file first.')
   if (brief) return console.log(await direction())
   if (review || architecture || gate !== undefined) {
+    const trouble = engine.trouble()
+    if (trouble) throw Error(trouble.text)
     if (review) return (await import('./project/review.mjs')).reviewHere(args[0])
     const checks = await import('./project/check.mjs')
     process.exitCode = architecture
       ? await checks.checkArchitecture(args[0])
-      : await checks.checkGate(args[0], gate, { task, phase, as })
+      : await checks.checkGate(args[0], gate, { task, phase, as, engine })
     return
   }
   for await (const line of createInterface({ input: process.stdin })) {

@@ -44,6 +44,7 @@ test('the rules page shows what holds everywhere and what this project adds', as
   await menu(page, 'Rules').click()
   const fixed = page.getByRole('region', { name: 'Fixed rules' })
   for (const [name, items] of [
+    ['Absolute', charter.absolute],
     ['Allowed', charter.may],
     ['Ask the owner first', charter.ask],
     ['Never', charter.never],
@@ -94,3 +95,35 @@ test('the instructions for agents hold every fixed rule', async ({ page }) => {
   for (const text of Object.values(charter).flat())
     await expect(page.locator('.snippet', { hasText: text })).toHaveCount(1)
 })
+
+// What the desktop app finds out about its own files.
+for (const { engine, lock, alert } of [
+  { engine: { locked: true }, lock: /^Locked on this computer/, alert: '' },
+  {
+    engine: { locked: false, changed: ['rules.mjs', 'a.mjs', 'b.mjs', 'c.mjs'] },
+    lock: /^Not locked on this computer/,
+    alert: 'CodingFlowNode itself was changed: rules.mjs, a.mjs, b.mjs and 1 more. Agents get no answers',
+  },
+])
+  test(`the owner sees that CodingFlowNode is ${alert ? 'changed' : 'locked'}`, async ({ page }) => {
+    const sessions = [{ id: 's1', title: 'codex', stopped: { engine: 1 } }]
+    const text = JSON.stringify({ ...plan, sessions })
+    const project = { name: 'store.project.json', text, updated: 1, engine }
+    await page.addInitScript((project) => {
+      const meta = { project: 'store', nodes: 1, edges: 0, planned: 0, revision: 'r', kinds: [], coverage: {} }
+      const map = { id: 'm', name: 'store.cfn', meta, audit: 'verified', follows: true, version: 1 }
+      const desktop = {
+        subscribe: (tell: (event: object) => void) => (setTimeout(() => tell({ map, project })), () => {}),
+        query: () => new Promise(() => {}),
+        cancel: async () => {},
+      }
+      Object.assign(window, { desktop })
+    }, project)
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Project', exact: true }).click()
+    await expect(page.locator('.effect')).toContainText('stopped 1 time, because CodingFlowNode was changed')
+    await menu(page, 'Rules').click()
+    await expect(page.locator('.protection')).toHaveText(lock)
+    await expect(page.getByRole('alert')).toHaveCount(alert ? 1 : 0)
+    if (alert) await expect(page.getByRole('alert')).toContainText(alert)
+  })

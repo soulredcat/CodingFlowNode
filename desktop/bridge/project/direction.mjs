@@ -10,7 +10,7 @@ import {
   missingFor,
   flawsOf,
 } from './rules.mjs'
-import { charter } from './charter.mjs'
+import { charter, helper } from './charter.mjs'
 import { proofFor, stateOf, wants } from './proof.mjs'
 import { lastWord, openAbout } from './reasons.mjs'
 import { nameOf } from './schema.mjs'
@@ -260,7 +260,7 @@ export function nextStep(p, me) {
 // The direction in a few lines. Agents get it before they ask for anything.
 /** @param {Project} p @param {string} [me] @returns {string} */
 export function directive(p, me) {
-  const [room, lines] = [1700, /** @type {string[]} */ ([])]
+  const [room, lines] = [1850, /** @type {string[]} */ ([])]
   const add = (label, items, most = 420) => {
     // A rule that ends in the middle would say something else, so what does not fit is counted.
     const all = items.filter((item) => !!item).map(String)
@@ -272,6 +272,7 @@ export function directive(p, me) {
   const phase = currentPhase(p)
   const problems = problemsOf(p).length
   const open = (section) => p.list(section).filter((entry) => entry.status === 'open')
+  add('Absolute', [helper])
   add('Project', [p.name + (p.summary ? '. ' + p.summary.split('\n')[0] : '')])
   // The limits of this project come first. All fixed ones follow in project_start, so here they leave room for the
   // goals.

@@ -1,8 +1,9 @@
 const { app, BrowserWindow, dialog, ipcMain, Menu, session } = require('electron')
 const { mkdirSync, rmSync } = require('node:fs')
-const { join, resolve } = require('node:path')
+const { dirname, join, resolve } = require('node:path')
 const { pathToFileURL, fileURLToPath } = require('node:url')
 const { Document } = require('../bridge/map/document.cjs')
+const { Engine } = require('../bridge/map/engine.cjs')
 const { share } = require('../bridge/server.cjs')
 
 const root = join(__dirname, '../..')
@@ -10,6 +11,7 @@ const binary = app.isPackaged ? join(process.resourcesPath, 'bin/cfn-pack') : jo
 const client = app.isPackaged
   ? join(process.resourcesPath, 'bin/cfn-mcp')
   : join(root, 'desktop/bridge/client.cjs')
+const engine = new Engine(dirname(client))
 const page = pathToFileURL(join(root, 'build/web/index.html')).href
 // Only one instance runs for each profile, so whatever is left here belongs to an earlier one.
 const cache = join(app.getPath('userData'), 'open-maps')
@@ -41,7 +43,11 @@ function snapshot() {
 }
 // The path lets an agent find the project file that this window shows.
 function project() {
-  return { ...active.project.state, setup: { command: 'node', args: [client, active.project.path] } }
+  return {
+    ...active.project.state,
+    setup: { command: 'node', args: [client, active.project.path] },
+    engine: { locked: engine.locked(), changed: engine.trouble()?.changed },
+  }
 }
 function revoke() {
   sharing?.close()

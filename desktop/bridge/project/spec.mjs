@@ -1,3 +1,4 @@
+import { helper } from './charter.mjs'
 import { filled } from './guard.mjs'
 import { sections, stances } from './schema.mjs'
 
@@ -38,7 +39,8 @@ const tool = (name, description, properties = {}, required = [], reads = false) 
 export const tools = [
   tool(
     'project_start',
-    'Start here in every session and after you lost your context. Announces you and returns what you may do, have to ask about and must never do, the next step, goals, limits, rules, phases, open problems, tasks that are ready, what changed since you were here and what the last sessions left for you.',
+    helper +
+      ' Start here in every session and after you lost your context. Announces you and returns what you may do, have to ask about and must never do, the next step, goals, limits, rules, phases, open problems, tasks that are ready, what changed since you were here and what the last sessions left for you.',
     { role: line, doing: line }
   ),
   tool(

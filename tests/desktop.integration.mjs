@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawn, execFileSync } from 'node:child_process'
-import { readFileSync, readdirSync, copyFileSync, renameSync, rmSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { accessSync, constants, readFileSync, readdirSync, copyFileSync } from 'node:fs'
+import { renameSync, rmSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
 import { _electron } from 'playwright'
@@ -310,6 +311,13 @@ test('desktop shows the plan beside a map while agents change it', { timeout: 60
     const copied = await page.locator('.snippet pre').first().textContent()
     const { command, args, env: extra } = JSON.parse(copied).mcpServers.codingflownode
     assert.equal(args.at(-1), plan)
+    // The app knows its own files, also those inside its archive, and whether this account could change them.
+    let writable = true
+    try {
+      accessSync(args[0], constants.W_OK)
+    } catch {
+      writable = false
+    }
 
     // The copied settings start the tools as they are.
     client = spawn(command, args, { env: { ...env, ...extra }, stdio: ['pipe', 'pipe', 'inherit'] })
@@ -326,6 +334,11 @@ test('desktop shows the plan beside a map while agents change it', { timeout: 60
     await ask('initialize', { protocolVersion: '2025-11-25', clientInfo: { name: 'helper' } })
     await call('project_save', { part: 'tasks', fields: { title: 'Write it', nodes: ['main()'] } })
     await page.locator('.lead').filter({ hasText: '0 of 1 tasks done' }).waitFor()
+    await page.locator('.menu').getByRole('button', { name: 'Rules' }).click()
+    const lock = await page.locator('.protection').textContent()
+    assert.match(lock, writable ? /^Not locked on this computer/ : /^Locked on this computer/)
+    assert.equal(await page.getByRole('alert').count(), 0)
+    await page.locator('.menu').getByRole('button', { name: 'Overview' }).click()
     await call('task_claim', {})
     await page.locator('.panel').filter({ hasText: 'In progress' }).locator('.line').waitFor()
     await page.locator('header').getByRole('button', { name: 'Nodes' }).click()

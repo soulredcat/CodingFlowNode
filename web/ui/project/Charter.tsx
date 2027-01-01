@@ -1,6 +1,7 @@
-import { Ban, Check, Lock, MessageCircleQuestion } from 'lucide-react'
+import { Ban, Check, Lock, LockOpen, MessageCircleQuestion, ShieldBan } from 'lucide-react'
 import { charter } from '../../../desktop/bridge/project/charter.mjs'
 import { isGranted } from '../../../desktop/bridge/project/bounds.mjs'
+import type { ProjectSource } from '../../domain/model'
 import type { Entry } from '../../domain/work'
 
 const columns = [
@@ -8,13 +9,37 @@ const columns = [
   { title: 'Ask the owner first', items: charter.ask, tone: 'amber', Icon: MessageCircleQuestion },
   { title: 'Never', items: charter.never, tone: 'rose', Icon: Ban },
 ]
+// Whether the computer itself keeps agents from changing CodingFlowNode. In a browser nobody can tell.
+function Protection({ locked }: { locked: boolean }) {
+  return (
+    <p className="protection" data-tone={locked ? 'mint' : 'amber'}>
+      {locked ? <Lock /> : <LockOpen />}
+      {locked
+        ? 'Locked on this computer. Changing it takes the administrator password.'
+        : 'Not locked on this computer: programs of your account can change this copy. Install the package to lock it.'}
+    </p>
+  )
+}
+
 // What holds for every agent, before the rules of this project.
-export const Charter = () => (
+export const Charter = ({ engine }: { engine: ProjectSource['engine'] }) => (
   <section className="charter" aria-label="Fixed rules">
     <h2>
       <Lock /> Fixed rules
     </h2>
     <p>They hold for every agent in every project. Nobody can change them in the project file.</p>
+    <section className="absolute" data-tone="rose" aria-label="Absolute">
+      <h3>Absolute: no agent changes CodingFlowNode</h3>
+      <ul>
+        {charter.absolute.map((item) => (
+          <li key={item}>
+            <ShieldBan />
+            {item}
+          </li>
+        ))}
+      </ul>
+      {engine && <Protection locked={engine.locked} />}
+    </section>
     <div>
       {columns.map(({ title, items, tone, Icon }) => (
         <section key={title} data-tone={tone} aria-label={title}>

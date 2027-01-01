@@ -49,5 +49,6 @@ export function effectOf(p, now = Date.now()) {
     span: median(spans),
     lastWeek: done.filter((task) => now - time(task.done_at) < WEEK).length,
     breaks: stopped('boundary'),
+    engine: stopped('engine'),
   }
 }

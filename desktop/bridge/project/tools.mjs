@@ -332,6 +332,11 @@ export function open(path, name, readMap, command = 'cfn-mcp') {
       const project = read()
       return directive(project, me.who(project.list('agents')))
     },
+    // The owner has to see this, also when somebody stops this process right after.
+    halt(kind) {
+      me.stopped[kind] = (me.stopped[kind] ?? 0) + 1
+      me.change(() => {})
+    },
     close: () => me.leave(),
   }
 }

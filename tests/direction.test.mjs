@@ -22,7 +22,7 @@ test('the direction stays short in a project that wrote down a lot', () => {
   })
   const text = directive(p)
   assert.ok(text.length < 2200, String(text.length))
-  assert.match(text, /^Project: Shop/)
+  assert.match(text, /^Absolute: CodingFlowNode is only a helper.*\nProject: Shop/)
   assert.match(text, /\nNext: Claim first "First"/)
 })
 

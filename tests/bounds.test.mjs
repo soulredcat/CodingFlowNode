@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
-import { charter, charterText } from '../desktop/bridge/project/charter.mjs'
+import { charter, charterText, helper } from '../desktop/bridge/project/charter.mjs'
 import { sealOf } from '../desktop/bridge/project/seal.mjs'
 import { setup } from './agent.mjs'
 
@@ -21,15 +21,16 @@ const plan = (rules, tasks) => ({
 
 test('every agent gets the fixed rules, and nothing in the file changes them', async (t) => {
   const { file, me, read } = await setup(t)
-  for (const list of [charter, charter.may, charter.ask, charter.never]) assert.ok(Object.isFrozen(list))
+  for (const list of [charter, ...Object.values(charter)]) assert.ok(Object.isFrozen(list))
   await me.call(
     'project_save',
     plan([['r', 'never', 'Touch the ledger, because the audit reads it', 'api/ledger']], [])
   )
-  const data = { ...read(), fixed_rules: { never: [] }, charter: { may: ['Everything'] } }
+  const data = { ...read(), fixed_rules: { absolute: [], never: [] }, charter: { may: ['Everything'] } }
   writeFileSync(file, JSON.stringify(data))
   const { fixed_rules, rules } = await me.call('project_start')
   assert.deepEqual(fixed_rules, {
+    absolute: charter.absolute,
     you_may: charter.may,
     ask_the_owner_first: charter.ask,
     never: charter.never,
@@ -41,7 +42,8 @@ test('every agent gets the fixed rules, and nothing in the file changes them', a
   const { stdout } = spawnSync(process.execPath, ['desktop/bridge/client.cjs', file, '--brief'], {
     encoding: 'utf8',
   })
-  const [, never, ask] = stdout.split('\n')
+  const [absolute, , never, ask] = stdout.split('\n')
+  assert.equal(absolute, 'Absolute: ' + helper)
   assert.ok(
     never.startsWith(`Never: Touch the ledger, because the audit reads it (api/ledger); ${charter.never[0]}; `)
   )

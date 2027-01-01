@@ -40,13 +40,25 @@ export function PartSelect({ m }: { m: MapState }) {
 
 export function Trouble({ m }: { m: MapState }) {
   const { error, file, project } = m.work
-  if (!error) return null
+  const changed = file?.engine?.changed
   return (
-    <div className="notice" role="alert">
-      <AlertCircle />
-      {file?.name}: {error}
-      {project && ' The last good version is shown.'}
-    </div>
+    <>
+      {changed && (
+        <div className="notice" role="alert">
+          <AlertCircle />
+          CodingFlowNode itself was changed: {changed.slice(0, 3).join(', ')}
+          {changed.length > 3 && ` and ${changed.length - 3} more`}. Agents get no answers until you install it
+          again.
+        </div>
+      )}
+      {error && (
+        <div className="notice" role="alert">
+          <AlertCircle />
+          {file?.name}: {error}
+          {project && ' The last good version is shown.'}
+        </div>
+      )}
+    </>
   )
 }
 

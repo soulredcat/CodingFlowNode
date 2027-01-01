@@ -38,6 +38,10 @@
 
 **The Todo and Project tabs stay empty.** The project file has to lie next to the map, with the same name and the ending `.project.json`. See [Work with agents](Work-with-agents.md#set-up).
 
+**An agent says that CodingFlowNode stopped, because its own files were changed.** Somebody or something changed the installed tools. Install the package again, start the agent anew, and read [what agents must not touch](Limits-for-agents.md#codingflownode-itself-is-off-limits).
+
+**An agent says that CodingFlowNode was updated.** You installed another version while the agent was connected. Start the agent again.
+
 **An agent does not see the project tools.** Check that the second argument in its MCP settings is the full path of the project file and that `--map` is not there, and start the agent again.
 
 **An agent says that there is no map.** Check the path in its MCP settings. With a project file, the map has to lie next to it and share its name.

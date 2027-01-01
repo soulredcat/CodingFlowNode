@@ -95,7 +95,7 @@ export async function checkArchitecture(path) {
 }
 
 // Run the command of a gate and write down how it ended. Nobody has to believe an agent about this.
-export async function checkGate(path, id, { task, phase, as }) {
+export async function checkGate(path, id, { task, phase, as, engine }) {
   const store = new Store(path)
   const project = store.read()
   const gate = project.get('gates', id)
@@ -124,6 +124,9 @@ export async function checkGate(path, id, { task, phase, as }) {
   console.log(`Gate ${id} "${nameOf(gate)}" runs: ${gate.check}`)
   const { ref, changed } = commit()
   const { code, signal, end, seconds } = await run(gate.check)
+  // The command could have changed the tools that judge it.
+  const trouble = engine?.trouble()
+  if (trouble) throw Error(trouble.text + ' Nothing was saved.')
   const passed = code === 0
   const how = signal ? `was stopped by ${signal}` : passed ? 'ended well' : `ended with code ${code}`
   const where = `in the folder ${basename(process.cwd())}${ref ? `, at commit ${ref}${changed ? ' with changes that are not committed' : ''}` : ''}`

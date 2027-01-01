@@ -21,7 +21,9 @@ export const proof = (fields) => {
 
 // A coding agent that uses the MCP tools of a project file.
 export async function agent(t, file, name = 'agent', ...flags) {
-  const child = spawn(process.execPath, ['desktop/bridge/client.cjs', file, ...flags], {
+  const own = flags.find((flag) => flag.client)?.client ?? 'desktop/bridge/client.cjs'
+  const words = [file, ...flags].filter((word) => typeof word === 'string')
+  const child = spawn(process.execPath, [own, ...words], {
     env: { HOME: '/nonexistent' },
     stdio: ['pipe', 'pipe', 'inherit'],
   })

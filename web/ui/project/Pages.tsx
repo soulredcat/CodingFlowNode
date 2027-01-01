@@ -105,7 +105,7 @@ function List({ section, m, scoped, now, words }: Props & { section: Section }) 
   const all = [...open, ...over]
   return (
     <div className="list">
-      {section === 'rules' && !words && <Charter />}
+      {section === 'rules' && !words && <Charter engine={m.work.file?.engine} />}
       {all.slice(0, most).map((entry) => (
         <Line key={entry.id} m={m} section={section} entry={entry} now={now} />
       ))}

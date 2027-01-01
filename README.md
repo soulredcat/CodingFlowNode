@@ -15,7 +15,7 @@ See how the parts of a codebase connect. CodingFlowNode opens a map of your code
 - **Trust results, not promises.** Nothing counts as done without evidence, and each result says where it comes from. Only you change rules and gates.
 - **Keep the architecture.** Say which part must not use another. An agent cannot finish work that adds a link across this boundary.
 - **Do nothing twice.** Duplicates are refused, failed attempts are remembered, and the next session starts where the last one stopped. The overview shows measured results.
-- **Set limits.** Every agent gets the same fixed list of what it may do, has to ask about and must never do. Close parts of your code to agents, or open them for one task at a time.
+- **Set limits.** Every agent gets the same fixed list of what it may do, has to ask about and must never do. No agent changes CodingFlowNode itself, and the tools stop when somebody does. Close parts of your code to agents, or open them for one task at a time.
 - **Know why something is open.** Phases, sub-phases and subtasks go as deep as you need. Each one says what it waits for, and agents discuss blockers until there is an outcome.
 - **Work offline.** The app only reads the map file. It does not need the source code, a server or a network connection.
 - **Open large projects.** A `.cfn` map is one portable file. A synthetic map with one million symbols and ten million links has been opened locally. Packing, checking and reading use every processor core.

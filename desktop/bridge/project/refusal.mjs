@@ -6,7 +6,8 @@
 //   limit      work in a closed area
 //   owner      a change that only the owner makes
 //   boundary   a new link across a boundary of the architecture
-export const kinds = ['duplicate', 'proof', 'overwrite', 'early', 'limit', 'owner', 'boundary']
+//   engine     everything, because CodingFlowNode itself was changed
+export const kinds = ['duplicate', 'proof', 'overwrite', 'early', 'limit', 'owner', 'boundary', 'engine']
 
 export class Refusal extends Error {
   /** @param {string} kind @param {string} message */

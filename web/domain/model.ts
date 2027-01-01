@@ -102,6 +102,8 @@ export type ProjectSource = {
   updated?: number
   // How an agent starts the tools for this file.
   setup?: { command: string; args: string[] }
+  // Whether this account could change CodingFlowNode itself, and its files that are not as they were installed.
+  engine?: { locked: boolean; changed?: string[] }
 }
 export type SessionEvent = { map: Session | null; project?: ProjectSource; error?: string; loading?: boolean }
 // What both readers answer when a symbol is missing or hidden.

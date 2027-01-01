@@ -46,7 +46,11 @@ export function Effect({ m, project, now }: { m: MapState; project: Project; now
     ],
     [
       'Roadmap and rules',
-      [refused(e.early, 'early start'), refused(e.limits, 'change') && refused(e.limits, 'change') + ' by a rule'],
+      [
+        e.engine > 0 && `stopped ${plural(e.engine, 'time')}, because CodingFlowNode was changed`,
+        refused(e.early, 'early start'),
+        refused(e.limits, 'change') && refused(e.limits, 'change') + ' by a rule',
+      ],
       'Nobody tried to pass a gate or a rule',
     ],
     [
