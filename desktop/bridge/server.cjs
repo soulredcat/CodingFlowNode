@@ -3,8 +3,8 @@ const { join } = require('node:path')
 const { mkdirSync, lstatSync } = require('node:fs')
 const { homedir } = require('node:os')
 const { randomUUID } = require('node:crypto')
-const { answer } = require('./answer.cjs')
-const { LIMIT, Refusal, reasonFor } = require('./reply.cjs')
+const { answer } = require('./map/answer.cjs')
+const { LIMIT, Refusal, reasonFor } = require('./map/reply.cjs')
 
 const PERIOD = 15 * 60 * 1000
 const BUDGET = 1024 * 1024
@@ -20,7 +20,7 @@ function endpoint() {
 
 // Without expire the access lasts until somebody revokes it. The amount of data stays limited for each period.
 async function share(map, window, expire) {
-  const { flowOf } = await import('./flow.mjs')
+  const { flowOf } = await import('./map/flow.mjs')
   const { dialog } = require('electron')
   const clients = new Set()
   let revoked = false,

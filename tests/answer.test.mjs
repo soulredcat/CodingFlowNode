@@ -4,11 +4,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { flowOf } from '../desktop/bridge/flow.mjs'
+import { flowOf } from '../desktop/bridge/map/flow.mjs'
 
 const require = createRequire(import.meta.url)
-const { Document } = require('../desktop/main/document.cjs')
-const { answer } = require('../desktop/bridge/answer.cjs')
+const { Document } = require('../desktop/bridge/map/document.cjs')
+const { answer } = require('../desktop/bridge/map/answer.cjs')
 
 test('a handle never mixes two versions of a map', { timeout: 30000 }, async () => {
   const home = mkdtempSync(join(tmpdir(), 'cfn-answer-'))

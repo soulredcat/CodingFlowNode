@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-const { Document } = createRequire(import.meta.url)('../desktop/main/document.cjs')
+const { Document } = createRequire(import.meta.url)('../desktop/bridge/map/document.cjs')
 const pack = resolve('target/release/cfn-pack')
 const project = (...names) =>
   JSON.stringify({

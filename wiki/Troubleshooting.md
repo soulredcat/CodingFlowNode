@@ -38,7 +38,9 @@
 
 **The Todo and Project tabs stay empty.** The project file has to lie next to the map, with the same name and the ending `.project.json`. See [Work with agents](Work-with-agents.md#set-up).
 
-**An agent does not see the project tools.** Check that the second argument in its MCP settings is the full path of the project file, and start the agent again.
+**An agent does not see the project tools.** Check that the second argument in its MCP settings is the full path of the project file and that `--map` is not there, and start the agent again.
+
+**An agent says that there is no map.** Check the path in its MCP settings. With a project file, the map has to lie next to it and share its name.
 
 **I do not see the Groups choice.** No symbol in the current view has a `group`. See [Name your own groups](Groups.md#name-your-own-groups).
 

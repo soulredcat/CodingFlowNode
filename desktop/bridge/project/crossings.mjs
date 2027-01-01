@@ -1,16 +1,11 @@
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
+import found from '../map/program.cjs'
 import place from './place.cjs'
 /** @typedef {import('./architecture.mjs').Checked} Checked */
-
-// The program that reads maps lies beside these tools, or where a build of the repository leaves it.
-const reader = () =>
-  ['../cfn-pack', '../../../target/release/cfn-pack']
-    .map((path) => join(import.meta.dirname, path))
-    .find((path) => existsSync(path))
 
 const TIME = 30000
 
@@ -50,7 +45,7 @@ function run(program, args, queries, signal) {
 }
 
 async function look({ file }, bounds) {
-  const program = reader()
+  const program = found.program()
   if (!program) throw Error('The program cfn-pack is missing beside cfn-mcp.')
   const signal = AbortSignal.timeout(TIME)
   const folder = mkdtempSync(join(tmpdir(), 'cfn-map-'))

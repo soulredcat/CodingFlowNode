@@ -2,7 +2,7 @@ const { app, BrowserWindow, dialog, ipcMain, Menu, session } = require('electron
 const { mkdirSync, rmSync } = require('node:fs')
 const { join, resolve } = require('node:path')
 const { pathToFileURL, fileURLToPath } = require('node:url')
-const { Document } = require('./document.cjs')
+const { Document } = require('../bridge/map/document.cjs')
 const { share } = require('../bridge/server.cjs')
 
 const root = join(__dirname, '../..')

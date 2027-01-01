@@ -34,7 +34,7 @@
     "files": [
       "build/web/**",
       "desktop/**/*.cjs",
-      "desktop/bridge/flow.mjs",
+      "desktop/bridge/map/flow.mjs",
       "desktop/bridge/project/schema.mjs"
     ],
     "extraResources": [
@@ -45,6 +45,10 @@
       {
         "from": "desktop/bridge/client.cjs",
         "to": "bin/cfn-mcp"
+      },
+      {
+        "from": "desktop/bridge/map",
+        "to": "bin/map"
       },
       {
         "from": "desktop/bridge/project",

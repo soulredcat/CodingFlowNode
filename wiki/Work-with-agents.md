@@ -27,7 +27,7 @@ The tools need Node 24 on your computer. The app does not have to run while agen
 3. Copy the short instructions into `AGENTS.md` or `CLAUDE.md`, so that agents use the tools without being asked.
 4. Tell an agent what you want to build. It writes the goals and tasks, and they appear in the app.
 
-The settings above also let an agent [read the open map](Connect-an-agent.md) after you approve it. Later, **Connect agents** shows them again.
+The settings above also let an agent [read the map](Connect-an-agent.md) beside the project file, without the app and without asking you. Later, **Connect agents** shows them again.
 
 The project file belongs next to the map and shares its name: `shop.json` or `shop.cfn` goes with `shop.project.json`. The desktop app finds it there by itself. In the browser preview, choose both files together. A project can also start without a map: open the project file alone, and add the map when you have one.
 

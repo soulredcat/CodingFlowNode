@@ -4,7 +4,7 @@ const { existsSync, mkdtempSync, rmSync, unwatchFile, watchFile, writeFileSync }
 const { lstat, open } = require('node:fs/promises')
 const { setPriority } = require('node:os')
 const { basename, join } = require('node:path')
-const { baseOf, isProject } = require('../bridge/project/place.cjs')
+const { baseOf, isProject } = require('../project/place.cjs')
 const { pause, settled, stampOf } = require('./files.cjs')
 const { ProjectFile } = require('./project.cjs')
 const { Reader } = require('./reader.cjs')
@@ -62,7 +62,7 @@ class Document {
   async load(stamp) {
     const absent = this.optional && !stamp
     const packed = !absent && (await isPacked(this.path))
-    const folder = packed ? undefined : mkdtempSync(join(this.cache, 'map-'))
+    const folder = packed ? undefined : mkdtempSync(join(this.cache, 'cfn-map-'))
     let reader
     try {
       const path = packed ? this.path : join(folder, 'map.cfn')
@@ -175,4 +175,4 @@ class Document {
   }
 }
 
-module.exports = { Document }
+module.exports = { Document, mapOf }

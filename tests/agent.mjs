@@ -20,8 +20,8 @@ export const proof = (fields) => {
 }
 
 // A coding agent that uses the MCP tools of a project file.
-export async function agent(t, file, name = 'agent') {
-  const child = spawn(process.execPath, ['desktop/bridge/client.cjs', file], {
+export async function agent(t, file, name = 'agent', ...flags) {
+  const child = spawn(process.execPath, ['desktop/bridge/client.cjs', file, ...flags], {
     env: { HOME: '/nonexistent' },
     stdio: ['pipe', 'pipe', 'inherit'],
   })

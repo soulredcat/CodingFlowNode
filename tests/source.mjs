@@ -23,18 +23,33 @@ for (const folder of ['native', 'web', 'desktop', 'tests']) check(folder)
 
 // Whatever the desktop app loads has to be in its package. From the source folder a missing file goes unnoticed.
 const { main, build } = JSON.parse(readFileSync('package.json', 'utf8'))
-const loaded = [main]
-for (const path of loaded) {
+function needs(first) {
+  const loaded = [first]
+  for (const path of loaded) {
+    const code = readFileSync(path, 'utf8')
+    for (const [, name] of code.matchAll(/(?:require\(|import\(|from )'(\.[^']+)'/g)) {
+      const found = join(dirname(path), name)
+      if (!loaded.includes(found)) loaded.push(found)
+    }
+  }
+  return loaded
+}
+const beside = build.extraResources
+for (const path of needs(main)) {
   assert.ok(
     build.files.some((pattern) => matchesGlob(path, pattern)),
     path + ' is missing in the package'
   )
-  const code = readFileSync(path, 'utf8')
-  for (const [, name] of code.matchAll(/(?:require\(|import\(|from )'(\.[^']+)'/g)) {
-    const found = join(dirname(path), name)
-    if (!loaded.includes(found)) loaded.push(found)
-  }
+  // The packager drops a file from the app when it is also copied beside it, unless a whole folder is copied.
+  assert.ok(!beside.some(({ from }) => from === path), path + ' would be dropped from the app')
 }
+assert.ok(!beside.some(({ filter }) => filter), 'Files that a filter names would be dropped from the app')
+// The client for agents runs outside the app, with its own copies.
+for (const path of needs('desktop/bridge/client.cjs').slice(1))
+  assert.ok(
+    beside.some(({ from }) => path.startsWith(from + '/')),
+    path + ' is missing beside cfn-mcp'
+  )
 
 const staged = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean)
 const allowed =

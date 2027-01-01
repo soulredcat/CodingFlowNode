@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// An MCP server for coding agents. It asks the open app about its code map. With the path of a map or a project
-// file it also manages the goals, tasks and notes of that project, for which the app does not have to run.
+// An MCP server for coding agents. With the path of a map or a project file it reads the map and manages the goals,
+// tasks and notes of that project, for which the app does not have to run. Without a path it asks the open app about
+// its map, and the user has to approve that.
 //   cfn-mcp [path] [--as name]
+//   cfn-mcp <path> --map        only the map, without the tools for goals and tasks
 //   cfn-mcp <path> --brief      print the direction of the project and stop, for hooks and scripts
 //   cfn-mcp <path> --check <gate> --task <id> | --phase <id>
 //                               run the command of a gate in this folder and save how it ended
@@ -21,7 +23,7 @@ const args = process.argv.slice(2)
 const option = (name) => (args.includes(name) ? (args.splice(args.indexOf(name), 2)[1] ?? '') : undefined)
 const flag = (name) => args.includes(name) && !!args.splice(args.indexOf(name), 1)
 const [as, gate, task, phase] = ['--as', '--check', '--task', '--phase'].map(option)
-const [brief, review, architecture] = ['--brief', '--review', '--architecture'].map(flag)
+const [brief, review, architecture, only] = ['--brief', '--review', '--architecture', '--map'].map(flag)
 const string = { type: 'string' }
 const fields = {
   handle: string,
@@ -74,7 +76,7 @@ const mapTools = [
 ]
 let socket, resolveReply, rejectReply, handle
 let name = as || 'Agent'
-let project
+let project, file
 
 function isProgram(path) {
   try {
@@ -86,7 +88,7 @@ function isProgram(path) {
 }
 
 async function projectTools() {
-  if (!args[0]) return
+  if (!args[0] || only) return
   if (!project) {
     const { open } = await import('./project/tools.mjs')
     const { tools } = await import('./project/spec.mjs')
@@ -100,6 +102,8 @@ async function projectTools() {
 
 // Clients hand this to the model before it does anything, so the direction is known without a call.
 async function direction() {
+  if (only)
+    return 'Ask this code map who uses a symbol and what a change may affect before you search the sources.'
   const use = 'Call project_start before you work on this project, and project_end at the end.'
   try {
     return (await projectTools()).direction() + '\n' + use
@@ -108,19 +112,19 @@ async function direction() {
   }
 }
 
-// The links around some symbols, once the user has approved access to the open map.
+// The links around some symbols, once the agent has started to use the map.
 async function readMap(ids) {
   // Everything has to come from one version of the map. If it changes meanwhile, the second try reads the new one.
-  for (let tries = 0; tries < 2 && socket && handle; tries++) {
-    const status = await request('map_status', {})
+  for (let tries = 0; tries < 2 && handle; tries++) {
+    const status = await ask('map_status', {})
     if (status.error) break
     handle = status.handle
     const found = {}
     let whole = true
     for (const id of ids.slice(0, 5)) {
       const [near, all] = [
-        await request('neighbors', { handle, id, direction: 'in' }),
-        await request('impact', { handle, id }),
+        await ask('neighbors', { handle, id, direction: 'in' }),
+        await ask('impact', { handle, id }),
       ]
       if ([near, all].some(({ error = '' }) => error.startsWith('The map changed'))) {
         whole = false
@@ -180,6 +184,16 @@ function request(name, args) {
     socket.write(JSON.stringify({ name, args }) + '\n')
   })
 }
+// A path in the settings is the choice of the owner, so its map is read at once. Without one only the app knows the
+// map, and the user decides there.
+function ask(name, given) {
+  if (!args[0]) return request(name, given)
+  if (!file) {
+    const { MapFile } = require('./map/direct.cjs')
+    file = new MapFile(args[0])
+  }
+  return file.ask(name, given)
+}
 async function route({ method, params }) {
   if (method === 'initialize') {
     if (!as) name = params.clientInfo?.title || params.clientInfo?.name || name
@@ -208,7 +222,7 @@ async function route({ method, params }) {
         return failed(error.message)
       }
     try {
-      const data = await request(params.name, given)
+      const data = await ask(params.name, given)
       if (data.error) return failed(data.error)
       handle = data.handle ?? handle
       return {
@@ -222,6 +236,7 @@ async function route({ method, params }) {
   throw Error()
 }
 function leave() {
+  file?.close()
   try {
     project?.close()
   } catch (error) {
@@ -229,9 +244,10 @@ function leave() {
   }
 }
 async function main() {
+  if ((only || review || architecture || gate !== undefined) && !args[0])
+    throw Error('Name the map or the project file first.')
   if (brief) return console.log(await direction())
   if (review || architecture || gate !== undefined) {
-    if (!args[0]) throw Error('Name the map or the project file first.')
     if (review) return (await import('./project/review.mjs')).reviewHere(args[0])
     const checks = await import('./project/check.mjs')
     process.exitCode = architecture

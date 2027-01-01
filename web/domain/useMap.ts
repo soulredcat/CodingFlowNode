@@ -12,7 +12,7 @@ import { useFresh, useRepair } from './versions'
 import { closedAround, hasNamedGroups, tintGroups, type Grouping, type TintMemory } from './groups'
 import { routeColors, type ColorMode, type Route } from './routes'
 import { remainders, unpack } from './full'
-import { flowOf } from '../../desktop/bridge/flow.mjs'
+import { flowOf } from '../../desktop/bridge/map/flow.mjs'
 import { waysBack, type Upstream } from './impact'
 import { keyOf, useWork, type Page, type Section } from './work'
 
