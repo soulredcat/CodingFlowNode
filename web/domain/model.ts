@@ -135,8 +135,8 @@ export const empty = (): Answer => ({
 // Folders, files and classes stand for what they hold. A function with inner functions is still a function.
 export const isContainer = (n: SymbolNode) => !!n.children && n.type !== 'function' && n.type !== 'method'
 export const weigh = (edges: Relation[]) => edges.reduce((sum, e) => sum + (e.count ?? 1), 0)
-export const plural = (count: number, word: string) =>
-  count.toLocaleString() + ' ' + word + (count === 1 ? '' : 's')
+export const plural = (count: number, word: string, many = word + 's') =>
+  count.toLocaleString() + ' ' + (count === 1 ? word : many)
 export const locationOf = (n: SymbolNode) => [n.file, n.line].filter(Boolean).join(':') || n.type
 
 export const nativeSource =

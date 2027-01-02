@@ -1,7 +1,8 @@
 import { helper } from './charter.mjs'
 import { filled } from './guard.mjs'
 import { sections, stances } from './schema.mjs'
-import { spec as rate } from '../ratings/rate.mjs'
+import { kept } from '../ratings/format.mjs'
+import { specs as ratings } from '../ratings/spec.mjs'
 
 // The tools as agents see them.
 const line = { type: 'string' }
@@ -70,7 +71,7 @@ export const tools = [
     'project_save',
     'Add an entry, or change fields of the one with this id. null clears a field. To write a whole plan at once, pass entries: [{part, id, fields, before}] instead. They may name each other by the ids you choose, and either all are saved or none. An entry that means the same as another one is refused, and similar names tasks and issues that may be the same. You can add rules, gates, limits and architecture, but only the owner changes them. Save an entry in proposals for that. A rule of the level may waits until the owner confirms it. The part project holds name and summary, a few sentences about what the project is. Parts and fields:\n' +
       Object.entries(sections)
-        .filter(([name]) => !['agents', 'sessions', 'discussions', 'ratings', 'references'].includes(name))
+        .filter(([name]) => !['agents', 'sessions', 'discussions', ...kept].includes(name))
         .map(describe)
         .join('\n'),
     {
@@ -120,7 +121,7 @@ export const tools = [
       evidence,
     }
   ),
-  rate,
+  ...ratings,
   tool(
     'project_check',
     'Check the plan: the next step, what needs attention, such as blockers, abandoned tasks, failed checks, broken boundaries and open discussions, and gaps that leave the direction unclear.',

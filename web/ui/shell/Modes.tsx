@@ -1,4 +1,5 @@
 import { FolderTree, Gauge, ListChecks, Star, Workflow, type LucideIcon } from 'lucide-react'
+import { kept } from '../../../desktop/bridge/ratings/format.mjs'
 import type { MapState } from '../../domain/useMap'
 import { isApart, type Page } from '../../domain/work'
 
@@ -19,7 +20,7 @@ export function Modes({ m }: { m: MapState }) {
     </button>
   )
   const inProject = !!page && !isApart(page)
-  const isRating = page === 'ratings' || page === 'references'
+  const isRating = kept.includes(page)
   return (
     <div className="toggle modes" role="group" aria-label="Mode">
       {tab('Nodes', 'Explore the code map', Workflow, '', !page)}

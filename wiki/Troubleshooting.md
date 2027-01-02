@@ -18,7 +18,8 @@
 | The last good version is shown | The project file cannot be read right now. Correct it, and the view continues. |
 | Reader requires Linux Landlock ABI 4 | Use kernel 6.7 or newer with Landlock enabled. |
 | This task cannot start yet | Another task or gate comes first. The message names it, and the **Todo** tab shows it under the task. |
-| This comparison does not count yet | An agent rated a part without enough proof. The message says what is missing, and [Rate the parts](Rate-the-parts.md#honest-rates) explains the conditions. |
+| This comparison does not count yet | An agent rated a part without enough proof. The message says what is missing, and [Rate the parts](Rate-the-parts.md#how-a-comparison-is-made) explains the conditions. |
+| A rate belongs to a commit | The part has changes that are in no commit, or the agent was not started in the Git repository of the project. Commit first, and start the agent in its folder. |
 | No recorded route in this direction | Press **Reverse** or allow more types under **Filters**. |
 | Partial result | The answer was too large. Use fewer steps or filters, or read the lists in the details panel. |
 | This result is incomplete | The search for callers took too long. Choose a smaller distance or fewer relationship types. |
@@ -38,6 +39,10 @@
 **The app uses the processor while I only look at a map.** The moving beads need a little power all the time. Pause them next to the zoom controls.
 
 **The Todo, Ratings and Project tabs stay empty.** The project file has to lie next to the map, with the same name and the ending `.project.json`. See [Work with agents](Work-with-agents.md#set-up).
+
+**A part has a rate, but it does not count.** Nobody else has checked it, or its code changed since. Its group in the **Ratings** tab says which, and [Rate the parts](Rate-the-parts.md#which-rates-count) what to do.
+
+**A rated part still shows no newer commit.** The tools read Git when an agent starts, finishes a task or rates a part. Until then, the app shows what they read last.
 
 **An agent says that CodingFlowNode stopped, because its own files were changed.** Somebody or something changed the installed tools. Install the package again, start the agent anew, and read [what agents must not touch](Limits-for-agents.md#codingflownode-itself-is-off-limits).
 

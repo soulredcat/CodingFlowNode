@@ -1,7 +1,7 @@
 import { Check, Copy, FolderOpen } from 'lucide-react'
-import { useState } from 'react'
 import { charterText } from '../../../desktop/bridge/project/charter.mjs'
 import type { MapState } from '../../domain/useMap'
+import { useCopy } from '../useCopy'
 
 const instructions = `This project is planned with the codingflownode tools.
 - Call project_start before you work. Follow its next step, and stay within the goals, limits and rules.
@@ -21,20 +21,12 @@ ${charterText()}`
 const quote = (word: string) => (/^[\w@%+=:,./-]+$/.test(word) ? word : "'" + word.replaceAll("'", "'\\''") + "'")
 
 export function Snippet({ title, text, fail }: { title: string; text: string; fail: (e: unknown) => void }) {
-  const [copied, setCopied] = useState(false)
+  const { copied, copy } = useCopy(text, fail)
   return (
     <div className="snippet">
       <div className="row">
         <h3>{title}</h3>
-        <button
-          className="bordered"
-          onClick={() =>
-            void navigator.clipboard.writeText(text).then(() => {
-              setCopied(true)
-              setTimeout(() => setCopied(false), 1500)
-            }, fail)
-          }
-        >
+        <button className="bordered" onClick={copy}>
           {copied ? <Check /> : <Copy />}
           {copied ? 'Copied' : 'Copy'}
         </button>

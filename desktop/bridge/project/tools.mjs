@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import { Agent } from './agent.mjs'
 import { crossedBefore, guardArchitecture, uncheckedBecause, verdicts } from './architecture.mjs'
 import { closedTo } from './bounds.mjs'
@@ -23,7 +24,11 @@ import { save } from './save.mjs'
 import { nameOf, sections } from './schema.mjs'
 import { Store, put, remove, verify } from './store.mjs'
 import { treeOf } from './tree.mjs'
-import { askFor, prune, rate } from '../ratings/rate.mjs'
+import { askFor } from '../ratings/lessons.mjs'
+import { prune, rate } from '../ratings/rate.mjs'
+import { rateReview } from '../ratings/reviewer.mjs'
+import { Revisions } from '../ratings/revision.mjs'
+import { track } from '../ratings/track.mjs'
 
 const MOST = 500
 
@@ -81,11 +86,17 @@ export function open(path, name, readMap, command = 'cfn-mcp', missing = async (
     ...problemsOf(project),
   ]
 
+  // Ratings belong to a commit of the repository that the agent works in, or of the one that holds the plan.
+  const repo = new Revisions([process.cwd(), dirname(store.target())])
+  const ratings = { change, read, view, me, missing, repo }
+
   const calls = {
     async project_start({ role, doing }) {
       const checked = await look()
-      const project = store.change((data) => {
+      const seen = repo.look(store.read())
+      const project = store.change((data, latest) => {
         me.join(data, { role, text: doing })
+        track(data, latest, seen)
         revision = data.revision
         return view(data)
       })
@@ -211,7 +222,7 @@ export function open(path, name, readMap, command = 'cfn-mcp', missing = async (
         next:
           'Work within what follows and within the fixed rules of project_start. Report steps, evidence and notes with task_report.' +
           (rest.ratings
-            ? ' See in ratings how the best similar repositories solve this, write your own code, compare it with them, and update the checks with rate before you report the task as done.'
+            ? ' See in ratings how the best similar repositories solve this, write your own code, and answer its criteria again with rate once your work is in a commit.'
             : ''),
         ...(broken.length > 0 && { broken_already: broken.map(({ id, text }) => `${id}: ${text}`) }),
         ...rest,
@@ -220,7 +231,9 @@ export function open(path, name, readMap, command = 'cfn-mcp', missing = async (
 
     async task_report({ id, status, reason, steps = [], evidence = [], notes = [] }) {
       const checked = ['done', 'review'].includes(status) ? await look() : undefined
+      const seen = checked && repo.look(read())
       return change((data, project) => {
+        if (seen) track(data, project, seen)
         const now = new Date().toISOString()
         const task = taskIn(project, id)
         const holder = heldByOther(project, task)
@@ -299,7 +312,9 @@ export function open(path, name, readMap, command = 'cfn-mcp', missing = async (
       })
     },
 
-    rate: (given) => rate({ change, read, view, me, missing }, given),
+    rate: (given) => rate(ratings, given),
+
+    rate_review: (given) => rateReview(ratings, given),
 
     async project_check() {
       const checked = await look()

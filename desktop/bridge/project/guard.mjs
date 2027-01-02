@@ -4,6 +4,7 @@ import { doubtsOf, gatesAfter, gatesOf, holding, missingFor, waitsFor } from './
 import { Refusal } from './refusal.mjs'
 import { check, nameOf, sections } from './schema.mjs'
 import { around, treeOf } from './tree.mjs'
+import { kept } from '../ratings/format.mjs'
 /** @typedef {import('./schema.mjs').Project} Project @typedef {import('./schema.mjs').Entry} Entry */
 
 // Fields that say who wrote something and when. Only the tools know that.
@@ -40,7 +41,7 @@ function isOwned(part, entry, fields) {
 function guardProposal(project, { part, entry, change, before, removes, rule, text, status, answer }) {
   if (status || answer) throw Error('Only the owner decides about a proposal.')
   if (!text) throw Error('Say in text why the owner should accept it.')
-  if (['agents', 'sessions', 'proposals', 'evidence', 'ratings', 'references'].includes(part ?? ''))
+  if (['agents', 'sessions', 'proposals', 'evidence', ...kept].includes(part ?? ''))
     throw Error(`Nobody changes ${part} with a proposal.`)
   if (!Object.hasOwn(sections, part ?? '') || !project.get(part, entry))
     throw Error(`part and entry have to name what should change, but ${part} has no "${entry}".`)
@@ -66,7 +67,11 @@ export function guard(project, { part, id, fields }) {
   plain(fields)
   if (['agents', 'sessions'].includes(part))
     throw Error(`The tools fill in ${part}. Use project_start and project_end.`)
-  if (['ratings', 'references'].includes(part)) throw Error('Use rate to compare with the best repositories.')
+  if (part === 'commits') throw Error('The tools read the commits from Git. Nobody writes them down.')
+  if (kept.includes(part))
+    throw Error(
+      'Use rate to compare with the best repositories, and rate_review to check what somebody else compared.'
+    )
   if (part === 'nodes' && !id) throw Error('Use the ID of the symbol in the code map as id.')
   if (part === 'discussions' && ('messages' in fields || 'outcome' in fields || 'status' in fields))
     throw Error('Use discuss to answer or to settle a discussion.')
@@ -90,6 +95,7 @@ export function guard(project, { part, id, fields }) {
 export function guardRemoval(project, part, id, me) {
   const entry = Object.hasOwn(sections, part) ? project.get(part, id) : undefined
   if (!entry) return
+  if (part === 'commits') throw Error('Commits stay, also those that nobody rated.')
   if (part === 'evidence') throw Error('Evidence stays. Add a newer one, because the newest result decides.')
   if (part === 'proposals' && (entry.status !== 'open' || entry.by !== me))
     throw Error('Only its author takes back a proposal, and only before the owner has decided.')

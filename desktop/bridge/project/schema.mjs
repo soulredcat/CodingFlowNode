@@ -1,8 +1,10 @@
+import { fault as faultOfRating, sections as ratings } from '../ratings/format.mjs'
+
 // The parts of a project file. The app, the checks and the tools for agents all follow this list, so a new part or
 // field only has to be added here. A field is one of
 //   line, text, time, words, steps   a short text, a long text, a date, a list of texts, a list with check marks
 //   messages                         what several agents wrote to each other
-//   checks, uses                     what this project and the best similar repositories do, and what they are built with
+//   the kinds of ratings/format.mjs  what this project and the best similar repositories do, and who checked that
 //   node, nodes                      symbols of the code map
 //   @part, @part*                    one or several entries of another part
 //   [a, b, c]                        one of these words, the first is assumed when it is missing
@@ -123,27 +125,8 @@ export const sections = {
     about: 'What a symbol of the code map is responsible for. The ID is the one from the map.',
     fields: { title: 'line', text: 'text' },
   },
-  ratings: {
-    one: 'rating',
-    about:
-      'How well a part of the project is built, next to the three best repositories that do the same job. The tool rate writes them and works out the rate.',
-    fields: {
-      title: 'line',
-      technology: 'line',
-      text: 'text',
-      references: '@references*',
-      uses: 'uses',
-      checks: 'checks',
-      tasks: '@tasks*',
-      nodes: 'nodes',
-    },
-  },
-  references: {
-    one: 'reference',
-    about:
-      'The similar repositories that ratings compare with, each at a fixed version. The tool rate writes them.',
-    fields: { title: 'line', text: 'text', link: 'line', version: 'line', stars: 'number' },
-  },
+  // How good each part is next to other repositories. These have an engine of their own.
+  ...ratings,
   proposals: {
     one: 'proposal',
     about:
@@ -259,25 +242,13 @@ const isMessage = ({ text, by, at, kind } = {}) =>
   (by === undefined || isText(by, lengths.id)) &&
   (at === undefined || !isNaN(Date.parse(at))) &&
   (kind === undefined || stances.includes(kind))
-export const levels = ['yes', 'partly', 'no']
-// What a rate is made of: can people rely on it today, has it proven itself, and how modern and capable is it.
-export const aspects = ['ready', 'mature', 'advanced']
-const isUse = ({ reference, technology, link } = {}) =>
-  isText(reference, lengths.id) && isText(technology, lengths.line) && (link === undefined || isText(link, 1000))
-const isCheck = ({ text, about, own, at, note, best } = {}) =>
-  isText(text, lengths.line) &&
-  aspects.includes(about) &&
-  levels.includes(own) &&
-  (at === undefined || isText(at, lengths.id)) &&
-  (note === undefined || isText(note, 1000)) &&
-  isList(best, ({ reference, does, link } = {}) => {
-    return isText(reference, lengths.id) && levels.includes(does) && (link === undefined || isText(link, 1000))
-  })
 const isStep = (step) => isText(step?.text, 1000) && (step.done === undefined || typeof step.done === 'boolean')
 
 // What is wrong with a value, in words that tell the writer how to fix it.
 function fault(kind, value) {
   if (Array.isArray(kind)) return kind.includes(value) ? '' : 'must be one of ' + kind.join(', ')
+  const own = faultOfRating(kind, value)
+  if (own !== undefined) return own
   if (kind === 'line' || kind === 'text')
     return isText(value, lengths[kind]) ? '' : `must be a text with up to ${lengths[kind]} characters`
   if (kind === 'time')
@@ -286,11 +257,6 @@ function fault(kind, value) {
     return isList(value, isStep) ? '' : 'must be a list of {"text": "…", "done": true or false}'
   if (kind === 'messages')
     return isList(value, isMessage) ? '' : `must be a list of {"text", "by", "at", "kind": ${stances.join('|')}}`
-  if (kind === 'checks')
-    return isList(value, isCheck)
-      ? ''
-      : `must be a list of {"text", "about": ${aspects.join('|')}, "own": ${levels.join('|')}, "at", "note", "best": [{"does": ${levels.join('|')}, "link"}]}`
-  if (kind === 'uses') return isList(value, isUse) ? '' : 'must be a list of {"technology", "link"}'
   if (kind === 'flag') return typeof value === 'boolean' ? '' : 'must be true or false'
   if (kind === 'number') return Number.isSafeInteger(value) && value >= 0 ? '' : 'must be a whole number'
   if (kind === 'counts')
@@ -320,10 +286,6 @@ export function check(section, entry, strict = false) {
 /**
  * @typedef {{ text: string, done?: boolean }} Step
  * @typedef {{ text: string, by?: string, at?: string, kind?: string }} Message
- * @typedef {'yes' | 'partly' | 'no'} Level
- * @typedef {{
- *   text: string, about: 'ready' | 'mature' | 'advanced', own: Level, at?: string, note?: string, best: { reference: string, does: Level, link?: string }[]
- * }} Check
  * @typedef {keyof typeof sections} Section
  * @typedef {{
  *   id: string, title?: string, text?: string, status?: string, kind?: string, priority?: string, severity?: string,
@@ -335,10 +297,8 @@ export function check(section, entry, strict = false) {
  *   done_at?: string, seen_at?: string, left_at?: string, ended_at?: string, proof?: string, source?: string, part?: string,
  *   entry?: string, rule?: string, change?: Record<string, unknown>, before?: string, removes?: boolean, answer?: string,
  *   revision?: number, seal?: string, crossings?: string[], stopped?: Record<string, number>, answers?: number,
- *   size?: number, technology?: string, references?: string[], checks?: Check[],
- *   uses?: { reference: string, technology: string, link?: string }[], link?: string, version?: string,
- *   stars?: number
- * }} Entry
+ *   size?: number
+ * } & import('../ratings/format.mjs').Fields} Entry
  * @typedef {{
  *   name: string, summary: string, revision: number, size: number, list: (section: Section) => Entry[],
  *   get: (section: Section, id?: string) => Entry | undefined

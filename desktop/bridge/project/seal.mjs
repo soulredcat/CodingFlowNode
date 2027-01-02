@@ -1,3 +1,4 @@
+import { kept } from '../ratings/format.mjs'
 import { sections } from './schema.mjs'
 /** @typedef {import('./schema.mjs').Entry} Entry */
 
@@ -11,6 +12,7 @@ export const sealed = [
   'proposals',
   'ratings',
   'references',
+  'commits',
 ]
 
 // A short print of a text. It is no secret, and it does not stop a program that wants to deceive.
@@ -31,20 +33,24 @@ export function print(text) {
 /** @param {string} section @param {Entry} entry */
 export function sealOf(section, entry) {
   const { fields } = sections[section]
-  // What is assumed anyway leaves no print, so a field that is added to the format later does not break old seals.
+  // What is assumed anyway leaves no print, so a field that is added to the format later does not break old seals. An
+  // undefined field leaves none either, because it never gets into the file.
+  const assumed = (/** @type {string} */ key) => (Array.isArray(fields[key]) ? fields[key][0] : undefined)
   const parts = Object.entries(entry)
-    .filter(([key, value]) => key !== 'seal' && !(Array.isArray(fields[key]) && fields[key][0] === value))
+    .filter(([key, value]) => key !== 'seal' && value !== undefined && value !== assumed(key))
     .sort(([a], [b]) => (a < b ? -1 : 1))
   return print(section + JSON.stringify(parts))
 }
 
 /** @type {WeakMap<Entry, boolean>} */
 const known = new WeakMap()
-// Whether an entry is still what the tools wrote. One without a seal was written by hand from the start. An entry that
-// was read never changes, so this is worked out once.
+// Whether an entry is still what the tools wrote. One without a seal was written by hand from the start. People may do
+// that with everything except ratings, which only the tools can work out. An entry that was read never changes, so this
+// is worked out once.
 /** @param {string} section @param {Entry} entry */
 export function isIntact(section, entry) {
   let intact = known.get(entry)
-  if (intact === undefined) known.set(entry, (intact = !entry.seal || entry.seal === sealOf(section, entry)))
+  if (intact === undefined)
+    known.set(entry, (intact = entry.seal ? entry.seal === sealOf(section, entry) : !kept.includes(section)))
   return intact
 }

@@ -1,8 +1,8 @@
-import { spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { review } from '../desktop/bridge/project/review.mjs'
 import { sealOf } from '../desktop/bridge/project/seal.mjs'
 import { Store } from '../desktop/bridge/project/store.mjs'
@@ -11,6 +11,22 @@ export const folder = (t) => {
   const path = mkdtempSync(join(tmpdir(), 'cfn-project-'))
   t.after(() => rmSync(path, { force: true, recursive: true }))
   return path
+}
+
+// A Git repository in a folder. The function writes files and returns the commit that holds them.
+export function repository(path) {
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' }
+  const git = (...args) => execFileSync('git', args, { cwd: path, env, encoding: 'utf8', stdio: 'pipe' }).trim()
+  git('init', '-q')
+  return (files) => {
+    for (const [name, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(path, name)), { recursive: true })
+      writeFileSync(join(path, name), text)
+      git('add', name)
+    }
+    git('-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'Change')
+    return git('rev-parse', 'HEAD')
+  }
 }
 
 // Evidence as the tools write it.

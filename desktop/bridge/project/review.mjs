@@ -2,11 +2,12 @@ import { createInterface } from 'node:readline/promises'
 import { stripVTControlCharacters } from 'node:util'
 import { proofFor, stateOf, trustOf } from './proof.mjs'
 import { gatesAfter, gatesOf, phaseState } from './rules.mjs'
-import { OWNER, nameOf } from './schema.mjs'
+import { OWNER, from, nameOf } from './schema.mjs'
 import { isGranted } from './bounds.mjs'
 import { isIntact, sealed } from './seal.mjs'
 import { move } from './save.mjs'
 import { Store, put, remove, verify } from './store.mjs'
+import { decide, disputesOf } from '../ratings/reviewer.mjs'
 
 // Text from the file must not control the terminal in which the owner decides.
 const clean = (value) =>
@@ -49,7 +50,8 @@ function accept(data, { part, entry, change, before, removes }) {
   if (before) move(data, part, entry, before)
 }
 
-// Everything that waits for the owner: proposals, entries that were changed by hand, and gates that need their word.
+// Everything that waits for the owner: proposals, entries that were changed by hand, gates that need their word, and
+// answers about which a comparison and its review differ.
 /** @param {import('./schema.mjs').Project} project */
 export function waiting(project) {
   const found = project
@@ -93,6 +95,33 @@ export function waiting(project) {
         no: (data) => remove(data, 'rules', rule.id),
         warning: 'It will be removed.',
       })
+  for (const dispute of disputesOf(project)) {
+    const { rating, verdict, check, who, name, does, second } = dispute
+    const source = who === 'own' ? undefined : check?.best.find(({ reference }) => reference === who)?.link
+    found.push({
+      key: `dispute ${rating.id} ${verdict?.key ?? who + ' ' + check.text}`,
+      title: verdict
+        ? `The ${verdict.key} of ${called('ratings', rating)} are not fair, says ${clean(verdict.by)}`
+        : `${called('ratings', rating)}: "${clean(check.text)}" in ${clean(name)}`,
+      lines: verdict
+        ? [
+            line('why', verdict.note),
+            ...(verdict.key === 'criteria'
+              ? rating.checks.map(({ text, why }) => line(clean(text), why))
+              : rating.chosen.map(({ reference, why }) =>
+                  line(clean(nameOf(project.get('references', reference) ?? { id: reference })), why)
+                )),
+          ]
+        : [
+            line(`${rating.by} says`, does),
+            line('source', source ?? check.at ?? check.note),
+            line(`${second.by} says`, second.does + (second.note ? ', ' + second.note : '')),
+          ],
+      question: verdict ? 'Are they fair?' : `Is "${does}" right?`,
+      yes: (data) => decide(data, from, dispute, true),
+      no: (data, answer) => decide(data, from, dispute, false, answer),
+    })
+  }
   const word = (gate, entry, part, place) => ({
     key: `gate ${gate.id} ${entry.id}`,
     title: `Gate ${clean(gate.id)} "${clean(nameOf(gate))}" waits for ${called(part, entry)}`,

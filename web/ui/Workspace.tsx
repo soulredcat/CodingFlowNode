@@ -18,6 +18,7 @@ import {
   LoaderCircle,
   RefreshCw,
 } from 'lucide-react'
+import { kept } from '../../desktop/bridge/ratings/format.mjs'
 import { useMap } from '../domain/useMap'
 import { plural, type ProjectSource, type Session, type Source } from '../domain/model'
 import { Logo } from './shell/Landing'
@@ -106,7 +107,7 @@ export default function Workspace({ session, source, project, theme, open, close
         <Structure m={m} />
       ) : view.page === 'todo' ? (
         <Todo m={m} open={open} fail={fail} />
-      ) : view.page === 'ratings' || view.page === 'references' ? (
+      ) : kept.includes(view.page) ? (
         <Ratings m={m} open={open} fail={fail} />
       ) : view.page ? (
         <ProjectView m={m} open={open} fail={fail} />

@@ -1,94 +1,20 @@
-import { about } from '../project/rules.mjs'
-import { aspects, nameOf } from '../project/schema.mjs'
+import { nameOf } from '../project/schema.mjs'
 import { Refusal } from '../project/refusal.mjs'
 import { find, put, remove, verify } from '../project/store.mjs'
-import { BEST, LEAST, changedBy, overall, rateOf } from './score.mjs'
+import { answerDoubts, openChecks, planDoubts, referencesOf } from './doubts.mjs'
+import { aspects } from './format.mjs'
+import { withRound } from './history.mjs'
+import { progressOf } from './progress.mjs'
+import { track } from './track.mjs'
+import { lesson, summary } from './lessons.mjs'
+import { confirm, differences } from './reviewer.mjs'
+import { rateOf } from './score.mjs'
+import { reviewOf } from './standing.mjs'
 
-const list = { type: 'array', items: { type: 'object' } }
-const lines = { type: 'array', items: { type: 'string' } }
-// What makes a rate worth something. The engine refuses what it can tell, and the rest is up to the one who compares.
-export const honest =
-  'Be honest. Measure all four repositories the same way and favor none of them, also not this project. Choose the checks for what matters in this part before you look who does well. Look just as hard in each of them, answer what the code shows and not what a README promises, and say no or partly when it is so, also about your own work. Every answer needs its source, and a no the place where you looked.'
-export const spec = {
-  name: 'rate',
-  description: `Rate how well a part of the project is built and how good its technology is, next to the ${BEST} best repositories that do the same job. You compare, and this tool works out the rates from 1 to 10: ready (can people rely on it today: tests, releases, errors, documentation), mature (has it proven itself: old data, rare cases, years of use) and advanced (how modern and capable the technology is: algorithms, parallel work, scale). Look for repositories with the same purpose that are well kept and widely used, read their code at a fixed version, and name the ${BEST} best in references. Search again for every part, because the best for one are seldom the best for another: a project may end up with hundreds of them. Then pass at least ${LEAST} checks for each of the three aspects. What more of them do counts more, and 10 means everything that the best do. ${honest} Without arguments it lists all rates, and with only an id it reads one comparison. To update one, pass its id and the checks that changed. They replace the ones with the same text. Learn from these repositories, but write your own code.`,
-  annotations: { readOnlyHint: false, destructiveHint: false },
-  inputSchema: {
-    type: 'object',
-    additionalProperties: false,
-    required: [],
-    properties: {
-      id: { type: 'string' },
-      title: { type: 'string', description: 'The part that you rate, such as "Search"' },
-      technology: { type: 'string', description: 'What this project builds it with' },
-      text: { type: 'string', description: 'What the comparison shows, in a few sentences' },
-      nodes: { ...lines, description: 'The part as symbols of the code map. Work on them gets this comparison.' },
-      tasks: { ...lines, description: 'Tasks that make it better' },
-      references: {
-        ...list,
-        description: `The ${BEST} best for this part, whatever other parts use: {title, link: its https address, version: the tag or commit that you read, stars, text: why it is comparable and one of the best}`,
-      },
-      uses: {
-        ...list,
-        description:
-          'What each of them builds this part with, in the order of references: {technology, link: the file that shows it}',
-      },
-      checks: {
-        ...list,
-        description:
-          '{text: what a good solution does, about: ready|mature|advanced, own: yes|partly|no, at: the symbol of the map that shows it, note: how this project does it or where you looked, best: [{does: yes|partly|no, link}]}. best follows the order of references. A link leads to the file that shows it, or for a no to where it would be, in that repository at that version.',
-      },
-    },
-  },
-}
-
-const GAPS = 5
-// A comparison as an agent needs it: how far the best are ahead, and where to read how they do it.
-/** @param {any} p @param {any} rating */
-export function lesson(p, rating, most = GAPS) {
-  const { doubts, score, best, behind, ahead } = rateOf(p, rating)
-  const changed = changedBy(p, rating)
-  return {
-    id: rating.id,
-    title: nameOf(rating),
-    technology: rating.technology,
-    ...(doubts.length ? { does_not_count: doubts } : { score }),
-    best: best.map(({ reference, technology, score }) => ({
-      title: nameOf(reference),
-      link: reference.link,
-      version: reference.version,
-      technology,
-      score,
-    })),
-    they_do_better: behind.slice(0, most).map(({ text, about, own, best }) => ({
-      check: text,
-      about,
-      own,
-      see: best.filter(({ does, link }) => does !== 'no' && link).map(({ link }) => link),
-    })),
-    ...(behind.length > most && { more: behind.length - most }),
-    ...(ahead.length > 0 && { ahead: ahead.map(({ text }) => text) }),
-    ...(changed.length > 0 && { out_of_date: 'Changed since by ' + changed.map(({ id }) => id).join(', ') }),
-  }
-}
-
-// What the comparisons say about the symbols of a task.
-/** @param {any} p @param {any} task */
-export const lessonsFor = (p, task) => about(p.list('ratings'), task).map((rating) => lesson(p, rating))
-
-// Finished work on a rated part has to be compared again, by the one who knows it best.
-/** @param {any} p @param {any} task */
-export function askFor(p, task) {
-  const ratings = about(p.list('ratings'), task).filter((rating) => changedBy(p, rating).includes(task))
-  if (!ratings.length) return ''
-  const names = ratings.map((rating) => `${rating.id} "${nameOf(rating)}"`).join(', ')
-  return `This changed ${names}. Compare what you built with the same ${BEST} repositories, and update the checks with rate.`
-}
-
-// A repository at one version. The same one serves every rating that names it.
+// A repository at one version. The same one serves every rating that names it, and each of them has its own reason.
 function referTo(data, given, me) {
-  if (!given || typeof given !== 'object') throw Error('Every reference needs a title, link, version and text.')
-  const { id, ...fields } = given
+  if (!given || typeof given !== 'object') throw Error('Every reference needs a title, link, version and why.')
+  const { id, why, ...fields } = given
   if (id !== undefined) {
     if (!find(data, 'references', id)) throw Error(`references has no "${id}".`)
     return id
@@ -105,52 +31,197 @@ function inOrder(what, answers, names) {
   return answers.map((answer, place) => ({ ...answer, reference: names[place] }))
 }
 
-// Checks with the same text take the place of older ones. What they leave out stays.
-function merge(old = [], given = [], names) {
-  const checks = new Map(old.map((check) => [check.text, check]))
-  for (const { best, ...check } of given) {
-    const last = checks.get(check.text)
-    const found = best ? inOrder(`"${check.text}": best`, best, names) : (last?.best ?? [])
-    checks.set(check.text, { ...last, ...check, best: found })
-  }
-  return [...checks.values()].map((check) => ({
-    ...check,
-    best: check.best.filter(({ reference }) => names.includes(reference)),
-  }))
-}
-
 // Repositories that no rating names any more.
 export function prune(data) {
   const used = new Set(data.ratings?.flatMap(({ references }) => references ?? []))
   for (const { id } of [...(data.references ?? [])]) if (!used.has(id)) remove(data, 'references', id)
 }
 
-// Save a comparison. One that does not count is refused, with everything that is wrong about it.
-function save(data, project, view, me, { id, references, checks, uses, ...fields }) {
-  const last = id === undefined ? undefined : project.get('ratings', id)
-  if (id !== undefined && !last) throw Error(`ratings has no "${id}". Leave id out to add one.`)
+const refuse = (what, doubts) => {
+  const more = doubts.length > 8 ? ` There are ${doubts.length - 8} more faults.` : ''
+  throw new Refusal('proof', `${what} ${doubts.slice(0, 8).join(' ')}${more}`)
+}
+const known = (project, id) => {
+  const rating = project.get('ratings', id)
+  if (!rating) throw Error(`ratings has no "${id}". Leave id out to add one.`)
+  return rating
+}
+const quoted = (texts) => texts.map((text) => `"${text}"`).join(', ')
+
+// The criteria without their answers. One with the same words and the same measure keeps what was answered.
+function criteriaFrom(given, old = [], names) {
+  if (!Array.isArray(given)) throw Error('criteria has to be a list of {"text", "about", "why"}.')
+  const texts = given.map((item) => item?.text)
+  const twice = texts.find((text, place) => texts.indexOf(text) !== place)
+  if (twice) throw Error(`The criterion "${twice}" appears twice.`)
+  return given.map(({ text, about, why, ...rest }) => {
+    if (Object.keys(rest).length)
+      throw Error(`A criterion holds only text, about and why, not ${Object.keys(rest).join(', ')}.`)
+    const last = old.find((check) => check.text === text && check.about === about)
+    return { ...(last ?? { best: [] }), text, about, why: why ?? last?.why }
+  })
+}
+
+// What a later change did to the criteria and the repositories, for everybody who wants to know whether it was fair.
+function differenceBetween(before, last, after, next) {
+  const names = (project, rating) => referencesOf(project, rating).map((entry) => nameOf(entry))
+  const [old, now] = [last, next].map(({ checks = [] }) => checks.map(({ text, about }) => `${text} (${about})`))
+  const [were, are] = [names(before, last), names(after, next)]
+  const without = (list, other) => list.filter((item) => !other.includes(item))
+  return {
+    criteria: [
+      ...without(old, now).map((text) => `Criterion removed: ${text}.`),
+      ...without(now, old).map((text) => `Criterion added: ${text}.`),
+    ],
+    repositories: were.join() === are.join() ? [] : [`Repositories: ${were.join(', ')} → ${are.join(', ')}.`],
+  }
+}
+
+// Step 1: fix what will be compared and with whom, before anybody looks for answers.
+function plan(data, project, { view, me }, given, part) {
+  const { id, references, criteria, considered, search, files: _, why, ...fields } = given
+  const last = id === undefined ? undefined : known(project, id)
   const twin = project.list('ratings').find((other) => !last && nameOf(other) === fields.title)
   if (twin) throw new Refusal('duplicate', `${twin.id} rates "${fields.title}" already. Pass its id to update it.`)
   me.unchanged(project, 'ratings', id)
   const names = references?.map((reference) => referTo(data, reference, me.id)) ?? last?.references ?? []
-  const all = {
-    ...fields,
-    references: names,
-    uses: uses ? inOrder('uses', uses, names) : last?.uses?.filter(({ reference }) => names.includes(reference)),
-    checks: merge(last?.checks, checks, names),
-  }
-  const entry = put(data, 'ratings', id, all, me.id)
+  const checks = criteria ? criteriaFrom(criteria, last?.checks) : (last?.checks ?? [])
+  // Answers about another part say nothing about this one.
+  const another = !!last?.files && !!part && part.join('\0') !== last.files.join('\0')
+  const reasons = names.flatMap((reference, place) => {
+    const why = references?.[place]?.why ?? last?.chosen?.find((entry) => entry.reference === reference)?.why
+    return why ? [{ reference, why }] : []
+  })
+  const now = new Date().toISOString()
+  const entry = put(
+    data,
+    'ratings',
+    id,
+    {
+      ...fields,
+      references: names,
+      considered,
+      search,
+      chosen: reasons,
+      files: part,
+      checks: checks.map(({ own, at, note, best, ...check }) => ({
+        ...check,
+        ...(!another && JSON.parse(JSON.stringify({ own, at, note }))),
+        best: best.filter(({ reference }) => names.includes(reference)),
+      })),
+      uses: last?.uses?.filter(({ reference }) => names.includes(reference)),
+      fixed_at: now,
+      authors: [...new Set([...(last?.authors ?? []), me.id])],
+    },
+    me.id
+  )
   verify(data, 'ratings', entry)
   prune(data)
   const after = view(data)
-  const { doubts } = rateOf(after, after.get('ratings', entry.id))
-  if (doubts.length) {
-    const more = doubts.length > 8 ? ` There are ${doubts.length - 8} more faults.` : ''
-    throw new Refusal('proof', 'This comparison does not count yet. ' + doubts.slice(0, 8).join(' ') + more)
+  const next = after.get('ratings', entry.id)
+  const doubts = planDoubts(after, next)
+  if (doubts.length) refuse('The criteria and the repositories are not fixed yet.', doubts)
+  const left = openChecks(next)
+  if (last?.rated_at && !left.length && answerDoubts(after, next).length)
+    refuse('With this change the comparison would not count any more.', answerDoubts(after, next))
+  if (last?.tried_at) {
+    // Somebody knows the answers by now, so a change could be made to fit them.
+    const { criteria, repositories } = differenceBetween(project, last, after, next)
+    const text = [...criteria, ...repositories].join(' ')
+    if (text && !why)
+      throw new Refusal(
+        'proof',
+        `The criteria and the repositories were fixed on ${last.fixed_at}, and somebody answered them since. Say in why they have to change. Everybody will see it, and somebody else has to agree. ${text}`
+      )
+    if (text) {
+      const review = { ...next.review, answers: next.review?.answers ?? [] }
+      if (criteria.length) delete review.criteria
+      if (repositories.length) delete review.repositories
+      put(data, 'ratings', entry.id, {
+        changes: [...(last.changes ?? []), { at: now, by: me.id, why, text }],
+        review,
+        ...(next.rated_at && !left.length && { history: withRound(after, next) }),
+      })
+    }
   }
-  const rating = after.get('ratings', entry.id)
-  // One that does everything may be that good, or somebody did not look closely. For this project one aspect is enough.
-  const { score: own, best } = rateOf(after, rating)
+  return {
+    planned: entry.id,
+    fixed_at: now,
+    waits_for_answers: left.map(({ text }) => text),
+    next: left.length
+      ? `Now read the code of this project and of the ${names.length} repositories at these versions, and answer with rate: id, technology, uses and answers.`
+      : 'Every criterion has its answers. Somebody else has to review the change with rate_review.',
+  }
+}
+
+// Step 2: answer the criteria for a commit. Answers that do not count are refused, with everything that is wrong.
+function answer(data, project, { view, me }, { id, answers = [], uses, ...fields }, now) {
+  const last = known(project, id)
+  if (!last.fixed_at || planDoubts(project, last).length)
+    refuse('Fix its criteria and repositories first.', planDoubts(project, last))
+  me.unchanged(project, 'ratings', id)
+  const names = last.references ?? []
+  const { place, moved, seen } = now
+  if (!place || last.commit !== now.commit || last.files?.join('\0') !== now.files?.join('\0'))
+    throw new Refusal('overwrite', 'Somebody else changed this rating a moment ago. Send your answers again.')
+  const given = new Map(answers.map((item) => [item?.text, item]))
+  for (const [text, { about, why, ...rest }] of given) {
+    if (!last.checks.some((check) => check.text === text))
+      throw Error(
+        `"${text}" is none of the criteria that were fixed on ${last.fixed_at}. To change them, pass all criteria again and say in why.`
+      )
+    if (about || why) throw Error(`"${text}": about and why belong to the criteria, which are fixed.`)
+    given.set(text, rest)
+  }
+  // Answers about code that changed are worth nothing, so each one has to be given again.
+  const stale = last.commit && moved ? last.checks.filter(({ text }) => !given.get(text)?.own) : []
+  if (stale.length)
+    throw new Refusal(
+      'proof',
+      `The code of this part changed since ${last.commit.slice(0, 7)}. Answer own again for ${quoted(stale.map(({ text }) => text))}.`
+    )
+  const checks = last.checks.map((check) => {
+    const { best, ...own } = given.get(check.text) ?? {}
+    return {
+      ...check,
+      // A new answer brings its own source.
+      ...(own.own && { at: undefined, note: undefined }),
+      ...own,
+      best: best ? inOrder(`"${check.text}": best`, best, names) : check.best,
+    }
+  })
+  const entry = put(
+    data,
+    'ratings',
+    id,
+    {
+      ...fields,
+      uses: uses ? inOrder('uses', uses, names) : last.uses,
+      checks: checks.map((check) => JSON.parse(JSON.stringify(check))),
+      commit: moved ? place.commit : last.commit,
+      files: place.files,
+      rated_at: new Date().toISOString(),
+      tried_at: last.tried_at ?? new Date().toISOString(),
+      moved_to: null,
+      authors: [...new Set([...(last.authors ?? []), me.id])],
+    },
+    me.id
+  )
+  verify(data, 'ratings', entry)
+  const after = view(data)
+  const next = after.get('ratings', id)
+  const doubts = answerDoubts(after, next)
+  if (doubts.length) refuse('This comparison does not count yet.', doubts)
+  put(data, 'ratings', id, { history: withRound(after, next) })
+  confirm(data, view, id)
+  track(data, view(data), seen)
+  return report(view(data), id)
+}
+
+// One that does everything may be that good, or somebody did not look closely. For this project one aspect is enough.
+function report(project, id) {
+  const rating = project.get('ratings', id)
+  const { score: own, best } = rateOf(project, rating)
   const full = aspects.filter((aspect) => own?.[aspect] === 10)
   const flawless = [
     ...(full.length
@@ -158,52 +229,99 @@ function save(data, project, view, me, { id, references, checks, uses, ...fields
       : []),
     ...best.filter(({ score }) => score?.rate === 10).map(({ reference }) => `"${nameOf(reference)}"`),
   ]
+  const rated = lesson(project, rating, Infinity)
   return {
-    rated: lesson(after, rating, Infinity),
-    overall: overall(after).score,
+    rated,
+    overall: summary(project).overall,
     ...(flawless.length > 0 && {
-      look_again: `Nothing is missing in ${flawless.join(' and ')}. Look once more for what is missing there and what the others do, and correct or add checks when you find something.`,
+      look_again: `Nothing is missing in ${flawless.join(' and ')}. Look once more at the sources of these answers, and correct them when you find something.`,
+    }),
+    ...(rated.state !== 'active' && {
+      next: 'It counts once somebody else has checked it: another agent, who did not work on it, calls rate_review. A second session that the owner opens beside this one can do it as well. Go on with other work, and do not review it yourself.',
     }),
   }
 }
 
-// All rates in short, the weakest first. A large project can have hundreds of parts.
-/** @param {any} project */
-export function inShort(project) {
-  const lines = project.list('ratings').map((/** @type {any} */ rating) => {
-    const { id, title, technology, score, does_not_count, out_of_date } = lesson(project, rating, 0)
-    return { id, title, technology, score, does_not_count: does_not_count?.[0], out_of_date }
+// The files of a part: as somebody named them, as they were, or as its symbols tell.
+function partOf(repo, last, { nodes, files }) {
+  const named = (nodes ?? last?.nodes ?? []).map((node) => node.split('::')[0])
+  const own = files ?? (nodes ? undefined : last?.files) ?? named
+  return own.length ? repo.find(own).files : undefined
+}
+
+// What Git says about a part. It is asked before the project file is locked for the others.
+function nowOf(repo, project, rating) {
+  if (!rating?.files || planDoubts(project, rating).length) return {}
+  const { commit, files } = rating
+  const place = repo.at(files)
+  const since = commit && repo.since(commit)
+  return { commit, files, place, moved: !since || !!repo.movedTo(commit, files, since), seen: repo.look(project) }
+}
+
+const SHOWN = 20
+// Its results, and what each commit did to them. A commit that nobody rated has none.
+function historyOf(project, rating) {
+  const rows = progressOf(project, rating).map(({ commit, title, at, round, corrected, change }) => {
+    const { measure, own, ...rates } = round ?? { rate: null }
+    return { commit, title, committed_at: at, ...rates, ...(corrected && { corrected }), change }
   })
-  return lines.sort((a, b) => (a.score?.rate ?? 0) - (b.score?.rate ?? 0))
+  return { history: rows.slice(0, SHOWN), ...(rows.length > SHOWN && { older: rows.length - SHOWN }) }
 }
 
-const SHOWN = 100
-/** @param {any} project */
-function summary(project) {
-  const lines = inShort(project)
-  return {
-    overall: overall(project).score,
-    repositories: project.list('references').length,
-    ratings: lines.slice(0, SHOWN),
-    ...(lines.length > SHOWN && { more: lines.length - SHOWN }),
-  }
-}
-
+const planning = ['criteria', 'references', 'considered', 'search', 'nodes', 'files', 'why']
+const answering = ['answers', 'uses', 'technology']
 // The tool itself. Missing says which of some symbols are not on the map, as far as there is one.
 /** @param {any} tools @param {any} given */
-export async function rate({ change, read, view, me, missing }, given) {
+export async function rate(tools, given) {
+  const { change, read, me, missing } = tools
   const { id, ...fields } = given
+  const has = (names) => names.some((name) => fields[name] !== undefined)
+  if (has(planning) && has(answering))
+    throw Error(
+      'First fix the criteria and the repositories, before you look for answers. Then pass answers, uses and technology in a call of their own.'
+    )
   if (Object.keys(fields).length) {
-    const places = (given.checks ?? []).flatMap((check) => check?.at ?? [])
+    const places = [...(fields.answers ?? []).flatMap((item) => item?.at ?? []), ...(fields.nodes ?? [])]
     const lost = places.length ? await missing(places) : []
     if (lost.length)
-      throw new Refusal('proof', `The map has no "${lost[0]}". Name a symbol of the map in at, or say it in note.`)
-    return change((data, project) => save(data, project, view, me, given))
+      throw new Refusal('proof', `The map has no "${lost[0]}". Name a symbol or a folder of the map.`)
+    if (id === undefined && has(answering))
+      throw Error('Fix the criteria and the repositories first, and pass the id that you get with your answers.')
+    if (id === undefined || has(planning)) {
+      const part = partOf(tools.repo, read().get('ratings', id), fields)
+      return change((data, project) => plan(data, project, tools, given, part))
+    }
+    if (has(answering)) {
+      try {
+        const project = read()
+        const now = nowOf(tools.repo, project, project.get('ratings', id))
+        return change((data, latest) => answer(data, latest, tools, given, now))
+      } catch (error) {
+        // Who sent answers knows them, whether they counted or not. So later changes of the criteria need a reason.
+        if (
+          error instanceof Refusal &&
+          error.kind === 'proof' &&
+          read().get('ratings', id)?.tried_at === undefined
+        )
+          change((data) => put(data, 'ratings', id, { tried_at: new Date().toISOString() }))
+        throw error
+      }
+    }
+    // A name, a summary or a task changes nothing about the comparison.
+    return change((data, project) => {
+      known(project, id)
+      me.unchanged(project, 'ratings', id)
+      verify(data, 'ratings', put(data, 'ratings', id, fields))
+      return { rated: lesson(tools.view(data), tools.view(data).get('ratings', id)) }
+    })
   }
   const project = read()
   if (id === undefined) return summary(project)
-  const rating = project.get('ratings', id)
-  if (!rating) throw Error(`ratings has no "${id}".`)
+  const rating = known(project, id)
   me.see(project, 'ratings', id)
-  return { ...lesson(project, rating, 0), text: rating.text, checks: rating.checks }
+  const { text, search, considered, changes, checks } = rating
+  const { open, reviewers } = reviewOf(project, rating)
+  const review = { by: reviewers, open: open.length, differ: differences(project, rating) }
+  const whole = { text, search, considered, changes, criteria: checks, review }
+  return { ...lesson(project, rating, 0), ...whole, ...historyOf(project, rating) }
 }

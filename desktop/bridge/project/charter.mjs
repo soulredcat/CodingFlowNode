@@ -31,6 +31,7 @@ export const charter = Object.freeze({
     'Call something done or tested that nobody has checked',
     'Weaken a test, a check or a gate to make it pass',
     'Favor a repository in a rating, this project included, or rate anything better or worse than its code shows',
+    'Choose the criteria of a rating after you know the answers, or review a rating that you made yourself',
     'Edit the project file by hand, or decide something in place of the owner',
     'Change files outside the repository of this project',
     'Overwrite or take over what another agent still works on',

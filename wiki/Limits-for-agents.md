@@ -37,6 +37,7 @@ They belong to CodingFlowNode and not to your project file, so no agent and no e
 | Object, discuss, and give work back with a reason | Spend money, create accounts or use your logins | Change files outside the repository |
 | | | Overwrite or take over what another agent still works on |
 | | | Favor a repository in a [rating](Rate-the-parts.md), your own included, or rate anything better or worse than its code shows |
+| | | Choose the criteria of a rating after the answers are known, or review a rating of their own |
 
 If you clearly tell an agent to do something from the second column, that is your yes. It does not have to ask again.
 

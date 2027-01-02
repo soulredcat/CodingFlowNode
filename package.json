@@ -35,7 +35,8 @@
       "build/web/**",
       "desktop/**/*.cjs",
       "desktop/bridge/map/flow.mjs",
-      "desktop/bridge/project/schema.mjs"
+      "desktop/bridge/project/schema.mjs",
+      "desktop/bridge/ratings/format.mjs"
     ],
     "extraResources": [
       {

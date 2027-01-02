@@ -40,10 +40,12 @@ export class Agent {
     const entry = id === undefined ? undefined : project.get(part, id)
     const known = this.seen.get(part + ' ' + id) ?? this.joined ?? Infinity
     if (!entry || (entry.revision ?? 0) <= known) return
-    this.see(project, part, id)
+    const now = JSON.stringify(short(entry))
+    const long = now.length > 4000
+    if (!long) this.see(project, part, id)
     throw new Refusal(
       'overwrite',
-      `Somebody else changed ${part} "${id}" after you read it. Now it is ${JSON.stringify(short(entry))}. Send your change again if it still fits.`
+      `Somebody else changed ${part} "${id}" after you read it. ${long ? 'Read it again first' : `Now it is ${now}`}. Send your change again if it still fits.`
     )
   }
 

@@ -52,7 +52,7 @@ export function Details({ m, project, scoped, now }: PanelProps) {
 function Latest({ m, project, scoped, now }: PanelProps) {
   // Repositories come along with each rating, three at a time, and would hide everything else.
   const all = parts
-    .filter((section) => !['agents', 'references'].includes(section))
+    .filter((section) => !['agents', 'references', 'commits'].includes(section))
     .flatMap((section) => scoped.list(section).map((entry) => ({ section, entry })))
     .filter(({ entry }) => entry.updated_at)
     .sort((a, b) => Date.parse(b.entry.updated_at!) - Date.parse(a.entry.updated_at!))
@@ -104,6 +104,7 @@ const labels: Record<string, string> = {
   issues: 'Issues',
   technology: 'Technology',
   references: 'Compared with',
+  commit: 'Commit',
   link: 'Repository',
   version: 'Version',
   stars: 'Stars',
@@ -138,7 +139,7 @@ function Whole({ m, project, section, entry, now }: Props & { section: Section; 
       {section === 'gates' && <GateProof entry={entry} />}
       {section === 'rules' && <RuleMeaning entry={entry} />}
       {section === 'proposals' && <Proposal m={m} project={project} entry={entry} now={now} />}
-      {section === 'ratings' && <Rating project={project} rating={entry} />}
+      {section === 'ratings' && <Rating project={project} rating={entry} now={now} />}
       {section === 'nodes' && <NodeLink m={m} id={entry.id} />}
       {section === 'tasks' && <TaskState m={m} project={project} task={entry} now={now} />}
       {section === 'roadmap' && <PhaseState m={m} project={project} phase={entry} now={now} />}
@@ -189,7 +190,7 @@ function Whole({ m, project, section, entry, now }: Props & { section: Section; 
         }
         return (
           <Block key={key} title={title}>
-            {['check', 'ref', 'link', 'version'].includes(key) ? (
+            {['check', 'ref', 'commit', 'link', 'version'].includes(key) ? (
               <code>{values[0]}</code>
             ) : (
               <p className="prose">{values[0]}</p>

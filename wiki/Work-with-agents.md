@@ -65,7 +65,8 @@ The **Todo** tab shows all phases with their sub-phases, tasks and subtasks, as 
 | `project_context` | Returns what matters for one task or some symbols: rules, boundaries, decisions, notes, failed attempts, issues and who else works there |
 | `task_report` | Reports finished steps, evidence, notes and the new status |
 | `discuss` | Opens a discussion, answers in it, or settles it with an outcome |
-| `rate` | Compares a part with the three best similar repositories, or returns [what they do better](Rate-the-parts.md) |
+| `rate` | Compares a part with the three best similar repositories, or returns [what they do better](Rate-the-parts.md) and what each commit did to its rate |
+| `rate_review` | Checks a comparison that another agent made, without seeing its answers first |
 | `project_save`, `project_remove` | Adds, changes, moves or removes any other entry, or saves a whole plan at once |
 | `project_list` | Reads or searches the entries |
 | `project_check` | Returns the next step, what needs attention and what is unclear |
@@ -121,7 +122,8 @@ The overview shows what working with the plan was good for: how much text agents
 | Discussions | Questions and blockers that agents solve together, with the outcome |
 | Notes | What happened during the work, including attempts that failed, so that nobody repeats them |
 | Memory | Knowledge that later sessions need |
-| Ratings, References | How each part does next to [the best similar repositories](Rate-the-parts.md), and which these are |
+| Ratings, References | How each part does next to [the best similar repositories](Rate-the-parts.md), which these are, and who checked it |
+| Commits | The newest commits with the rated parts that each one changed. The tools read them from Git. |
 | Agents, Sessions | Who is at work, and what each session did. The tools fill these in. |
 
 Click an entry to see its details and everything connected to it. New and changed entries light up for a moment.

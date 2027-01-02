@@ -2,6 +2,9 @@
 
 [![Check](https://github.com/soulredcat/CodingFlowNode/actions/workflows/check.yml/badge.svg)](https://github.com/soulredcat/CodingFlowNode/actions/workflows/check.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+> [!IMPORTANT]
+> **This is the last public patch.** Advanced patches are developed in a private repository and will not be published here. Everything in this repository stays available under the [MIT license](LICENSE).
+
 See how the parts of a codebase connect. CodingFlowNode opens a map of your code and draws functions, files and services as boxes, with a line for every call between them.
 
 ![The full map of a project: folders and files as colored areas, functions as tiles, and moving beads on the links between them](wiki/images/full.png)
@@ -16,7 +19,7 @@ See how the parts of a codebase connect. CodingFlowNode opens a map of your code
 - **Keep the architecture.** Say which part must not use another. An agent cannot finish work that adds a link across this boundary.
 - **Do nothing twice.** Duplicates are refused, failed attempts are remembered, and the next session starts where the last one stopped. The overview shows measured results.
 - **Set limits.** Every agent gets the same fixed list of what it may do, has to ask about and must never do. No agent changes CodingFlowNode itself, and the tools stop when somebody does. Close parts of your code to agents, or open them for one task at a time.
-- **See how good it is.** Agents compare each part with the three best repositories that do the same job. You see what these are built with, a rate from 1 to 10 and what they do better.
+- **See how good it is.** Agents compare each part with the three best repositories that do the same job, and a second agent checks it. You see what these are built with, rates from 1 to 10, what they do better, and which commit made a part better or worse.
 - **Know why something is open.** Phases, sub-phases and subtasks go as deep as you need. Each one says what it waits for, and agents discuss blockers until there is an outcome.
 - **Work offline.** The app only reads the map file. It does not need the source code, a server or a network connection.
 - **Open large projects.** A `.cfn` map is one portable file. A synthetic map with one million symbols and ten million links has been opened locally. Packing, checking and reading use every processor core.
@@ -30,7 +33,7 @@ CodingFlowNode does not analyze source code itself. A script, an indexer or a co
 | **Nodes** | The code: what calls what, as a focused map, a full map or a table |
 | **Structure** | Folders and files as a tree of boxes, with everything they hold |
 | **Todo** | Phases, sub-phases and tasks, what is below each one and why it is not finished |
-| **Ratings** | How ready, mature and advanced each part is, next to the three best similar repositories |
+| **Ratings** | How ready, mature and advanced each part is, next to the three best similar repositories, commit by commit |
 | **Project** | Goals, next step, progress, rules, decisions, and which agent does what |
 
 They are linked, so a task leads to its code and back.

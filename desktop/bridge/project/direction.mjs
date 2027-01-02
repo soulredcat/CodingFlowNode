@@ -15,7 +15,7 @@ import { proofFor, stateOf, wants } from './proof.mjs'
 import { lastWord, openAbout } from './reasons.mjs'
 import { nameOf } from './schema.mjs'
 import { goalOf, inside, tasksOf, treeOf } from './tree.mjs'
-import { changedBy, rateOf } from '../ratings/score.mjs'
+import { gapIn } from '../ratings/standing.mjs'
 /** @typedef {import('./schema.mjs').Project} Project @typedef {import('./schema.mjs').Entry} Entry */
 /** @typedef {{ section: import('./schema.mjs').Section, id: string, text: string }} Finding */
 
@@ -143,11 +143,8 @@ export function gapsOf(p) {
   for (const gate of p.list('gates'))
     if (proofFor(gate) === 'reported') note('gates', 'Believes what agents say about their own work', gate)
   for (const rating of p.list('ratings')) {
-    const [doubt] = rateOf(p, rating).doubts
-    const [task] = changedBy(p, rating)
-    if (doubt) note('ratings', 'Does not count: ' + doubt, rating)
-    else if (task)
-      note('ratings', `${task.id} "${nameOf(task)}" changed it since. Compare it again with rate`, rating)
+    const gap = gapIn(p, rating)
+    if (gap) note('ratings', gap, rating)
   }
   return found
 }

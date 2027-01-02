@@ -6,7 +6,7 @@ import { currentPhase, gapsOf, nextStep } from './direction.mjs'
 import { proofFor, stateOf, trustOf } from './proof.mjs'
 import { reasonsFor } from './reasons.mjs'
 import * as rules from './rules.mjs'
-import { inShort, lessonsFor } from '../ratings/rate.mjs'
+import { inShort, lessonsFor } from '../ratings/lessons.mjs'
 
 // An answer has to leave an agent room to think.
 const ROOM = 24000
@@ -45,7 +45,7 @@ const newest = (entries) => entries.toReversed()
 // A permission that the owner has not confirmed is none yet.
 const rule = (entry) => ({ ...short(entry), ...(!isGranted(entry) && { waits_for_owner: true }) })
 
-const NEWS = ['sessions', 'agents', 'evidence', 'references']
+const NEWS = ['sessions', 'agents', 'evidence', 'references', 'commits']
 // What an agent needs to know before it picks its work.
 export function briefing(p, me, attention = rules.problemsOf(p)) {
   const tasks = p.list('tasks')

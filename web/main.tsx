@@ -16,6 +16,7 @@ import './styles/todo.css'
 import './styles/structure.css'
 import './styles/entries.css'
 import './styles/ratings.css'
+import './styles/standing.css'
 import App from './ui/shell/App'
 
 createRoot(document.getElementById('root')!).render(<App />)

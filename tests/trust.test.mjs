@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { doubtsOf } from '../desktop/bridge/project/rules.mjs'
 import { isSolved, trustOf } from '../desktop/bridge/project/proof.mjs'
 import { parse } from '../desktop/bridge/project/schema.mjs'
+import { sealOf } from '../desktop/bridge/project/seal.mjs'
 import { agent, folder, proof } from './agent.mjs'
 
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'))
@@ -58,6 +59,13 @@ test('a finished task needs everything that a claimed one needs, however it is w
   await me.call('task_claim', { id: 'new', take_over: true })
   assert.equal(read(file).tasks.at(-1).done_at, undefined)
   await me.save('tasks', { title: 'Part', parent: 'new' })
+})
+
+test('a seal is the same before and after an entry is written to the file', () => {
+  const gate = { id: 'g', title: 'Load', check: undefined, proof: 'run' }
+  const written = JSON.parse(JSON.stringify(gate))
+  assert.equal(sealOf('gates', gate), sealOf('gates', written))
+  assert.notEqual(sealOf('gates', gate), sealOf('gates', { ...written, check: 'true' }))
 })
 
 test('a task that was finished by hand is noticed', async (t) => {

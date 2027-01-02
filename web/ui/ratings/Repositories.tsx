@@ -1,6 +1,7 @@
 import { Star } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { rateOf } from '../../../desktop/bridge/ratings/score.mjs'
+import { standingOf } from '../../../desktop/bridge/ratings/standing.mjs'
 import { plural } from '../../domain/model'
 import type { MapState } from '../../domain/useMap'
 import { keyOf, type Entry, type Project } from '../../domain/work'
@@ -11,16 +12,20 @@ import { Level } from './Scores'
 const MOST = 100
 const compact = new Intl.NumberFormat('en', { notation: 'compact' })
 
-// Every repository that some part is compared with. Each part has its own three, so there can be hundreds.
+// Every repository that some part is compared with. Each part has its own three, so there can be hundreds. Only the
+// ratings that count make up their average.
 export function repositoriesOf(project: Project, ratings: Entry[]) {
-  const found = new Map<string, { reference: Entry; parts: Entry[]; rates: number[] }>()
-  for (const rating of ratings)
+  const found = new Map<string, { reference: Entry; parts: Entry[]; rates: number[]; why?: string }>()
+  for (const rating of ratings) {
+    const counts = standingOf(project, rating) === 'active'
     for (const { reference, score } of rateOf(project, rating).best) {
       const own = found.get(reference.id) ?? { reference, parts: [], rates: [] }
+      own.why ??= rating.chosen?.find((entry) => entry.reference === reference.id)?.why ?? reference.text
       own.parts.push(rating)
-      if (score) own.rates.push(score.rate)
+      if (counts && score) own.rates.push(score.rate)
       found.set(reference.id, own)
     }
+  }
   return [...found.values()].sort(
     (a, b) => b.parts.length - a.parts.length || (b.reference.stars ?? 0) - (a.reference.stars ?? 0)
   )
@@ -42,19 +47,19 @@ export function Repositories({ m, project, ratings, words, fail }: Props) {
             <th scope="col">Repository</th>
             <th scope="col">Compared for</th>
             <th scope="col">Stars</th>
-            <th scope="col" title="The average of these parts">
+            <th scope="col" title="The average of the parts whose rate is active">
               Rate
             </th>
           </tr>
         </thead>
         <tbody>
-          {shown.slice(0, most).map(({ reference, parts, rates }) => (
+          {shown.slice(0, most).map(({ reference, parts, rates, why }) => (
             <tr key={reference.id} aria-current={m.view.entry === keyOf('references', reference.id) || undefined}>
               <th scope="row">
                 <button className="pick" onClick={() => m.openEntry('references', reference.id, true)}>
                   {nameOf(reference)}
                 </button>
-                <small>{reference.text}</small>
+                <small>{why}</small>
                 <CopyLink link={reference.link!} fail={fail}>
                   {reference.link!.replace('https://', '')} · {reference.version}
                 </CopyLink>

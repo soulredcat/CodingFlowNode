@@ -10,6 +10,7 @@ import {
   FlaskConical,
   FolderGit2,
   Gavel,
+  GitCommitHorizontal,
   History,
   Info,
   Landmark,
@@ -25,7 +26,8 @@ import {
 } from 'lucide-react'
 import { trustOf } from '../../../desktop/bridge/project/proof.mjs'
 import { nameOf, OWNER } from '../../../desktop/bridge/project/schema.mjs'
-import { changedBy, rateOf } from '../../../desktop/bridge/ratings/score.mjs'
+import { rateOf } from '../../../desktop/bridge/ratings/score.mjs'
+import { standingOf } from '../../../desktop/bridge/ratings/standing.mjs'
 import { presenceOf, phaseState } from '../../../desktop/bridge/project/rules.mjs'
 import type { MapState } from '../../domain/useMap'
 import { ago, keyOf, type Entry, type Project, type Section } from '../../domain/work'
@@ -44,6 +46,7 @@ export const icons: Record<Section, LucideIcon> = {
   nodes: Boxes,
   ratings: Star,
   references: FolderGit2,
+  commits: GitCommitHorizontal,
   proposals: FilePen,
   decisions: BookOpen,
   discussions: MessagesSquare,
@@ -67,6 +70,7 @@ export const titles: Record<Section, string> = {
   nodes: 'Nodes',
   ratings: 'Ratings',
   references: 'References',
+  commits: 'Commits',
   proposals: 'Proposals',
   decisions: 'Decisions',
   discussions: 'Discussions',
@@ -123,6 +127,9 @@ const tones: Record<string, string> = {
   Agreement: 'mint',
   Finding: 'blue',
   Declined: 'rose',
+  'Not reviewed': 'amber',
+  Disputed: 'rose',
+  'Does not count': 'rose',
 }
 const words: Record<string, string> = {
   todo: 'To do',
@@ -136,6 +143,8 @@ const words: Record<string, string> = {
   tried: 'Did not work',
   may: 'Allowed',
   ask: 'Ask first',
+  unreviewed: 'Not reviewed',
+  invalid: 'Does not count',
 }
 export const wordFor = (state: string) => words[state] ?? state[0].toUpperCase() + state.slice(1)
 
@@ -169,8 +178,10 @@ export function stateOf(m: MapState, project: Project, section: Section, entry: 
       return entry.applies === 'phase' ? 'for a phase' : 'for a task'
     case 'architecture':
       return entry.from && entry.to ? (m.work.boundaries.get(entry.id)?.state ?? 'unknown') : undefined
-    case 'ratings':
-      return changedBy(project, entry).length ? 'outdated' : rateOf(project, entry).score?.rate.toFixed(1)
+    case 'ratings': {
+      const standing = standingOf(project, entry, now)
+      return standing === 'active' ? rateOf(project, entry).score?.rate.toFixed(1) : standing
+    }
     case 'nodes':
       return m.work.symbols.get(entry.id)?.missing ? 'missing' : undefined
     default:

@@ -1,15 +1,18 @@
-import { aspects } from '../../../desktop/bridge/project/schema.mjs'
+import { aspects } from '../../../desktop/bridge/ratings/format.mjs'
 import { rateOf, type Score } from '../../../desktop/bridge/ratings/score.mjs'
 import type { Entry, Project } from '../../domain/work'
 import { nameOf } from '../project/bits'
 
 type Aspect = 'ready' | 'mature' | 'advanced'
-export const aspectTitles: Record<Aspect, [string, string]> = {
+export const titles: Record<Aspect | 'innovation', [string, string]> = {
   ready: ['Ready', 'Can people rely on it today?'],
   mature: ['Mature', 'Has it proven itself?'],
   advanced: ['Advanced', 'How modern and capable is the technology?'],
+  innovation: ['Innovation', 'What does only one of the four do? This is no part of the rate.'],
 }
 export const allAspects = aspects as Aspect[]
+// In this order, with what the rate leaves out at the end.
+const columns = [...allAspects, 'rate', 'innovation'] as const
 
 // A rate with a bar from 1 to 10.
 export function Level({ value }: { value?: number }) {
@@ -35,12 +38,15 @@ export function Scores({ project, rating }: { project: Project; rating: Entry })
       <thead>
         <tr>
           <th scope="col">Repository and technology</th>
-          {allAspects.map((aspect) => (
-            <th key={aspect} scope="col" title={aspectTitles[aspect][1]}>
-              {aspectTitles[aspect][0]}
-            </th>
-          ))}
-          <th scope="col">Rate</th>
+          {columns.map((key) => {
+            const [title, question] =
+              key === 'rate' ? ['Rate', 'The average of ready, mature and advanced'] : titles[key]
+            return (
+              <th key={key} scope="col" title={question} className={key}>
+                {title}
+              </th>
+            )
+          })}
         </tr>
       </thead>
       <tbody>
@@ -51,14 +57,11 @@ export function Scores({ project, rating }: { project: Project; rating: Entry })
               {name}
               <small>{technology}</small>
             </th>
-            {allAspects.map((aspect) => (
-              <td key={aspect}>
-                <Level value={score?.[aspect]} />
+            {columns.map((column) => (
+              <td key={column} className={column}>
+                <Level value={score?.[column]} />
               </td>
             ))}
-            <td>
-              <Level value={score?.rate} />
-            </td>
           </tr>
         ))}
       </tbody>
