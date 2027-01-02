@@ -21,7 +21,9 @@
   background: var(--bg);
   border: 1px solid var(--outline);
   border-radius: 9px;
-  width: min(33vw, 460px);
+  /* Takes what the file name and the tabs leave. */
+  flex: 1000 1 40px;
+  max-width: min(33vw, 460px);
   padding: 6px 11px;
   color: var(--muted);
   gap: 12px;
@@ -332,6 +334,7 @@ details {
     box-shadow: -10px 0 25px #0002;
   }
   .searchbar {
+    flex: none;
     width: 40px;
     border: none;
     background: none;

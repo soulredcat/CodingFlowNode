@@ -26,7 +26,7 @@ export const symbolsOf = (section, entry) =>
     ? [entry.id]
     : section === 'architecture'
       ? [entry.from, entry.to].filter((id) => !!id).map(String)
-      : (entry.nodes ?? [])
+      : [...(entry.nodes ?? []), ...(entry.checks ?? []).flatMap(({ at }) => at ?? [])]
 
 // Everything in a list that belongs to a task, either by name or through the symbols it works on.
 /** @param {Entry[]} entries @param {Entry} task */

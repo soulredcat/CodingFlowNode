@@ -1,0 +1,392 @@
+.hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+  padding: 12px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.hero strong {
+  font-size: 48px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+.hero small {
+  display: block;
+}
+.hero dl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  flex: 1 1 260px;
+  gap: 18px;
+  max-width: 520px;
+  margin: 0 12px;
+  font-size: 13px;
+}
+.hero dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.hero dd {
+  margin: 0;
+  font-weight: 600;
+}
+.hero p {
+  flex: 1 1 260px;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.copy-link {
+  max-width: 100%;
+  min-height: 26px;
+  margin-left: -8px;
+  padding: 2px 8px;
+  font-size: 12px;
+  align-self: start;
+}
+.copy-link > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.copy-link > svg.lucide {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+}
+.ratings {
+  container: ratings / inline-size;
+  display: grid;
+  gap: 12px;
+}
+.rating {
+  min-width: 0;
+  padding: 10px 14px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.rating[aria-current] {
+  border-color: var(--accent);
+}
+.rating .head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.rating .head button {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  margin-left: -8px;
+  padding: 4px 8px;
+  text-align: left;
+}
+.rating .head b {
+  font-size: 15px;
+  font-weight: 650;
+}
+.rating .head small {
+  display: block;
+}
+.rating .head strong {
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+.rating .body {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 10px 32px;
+  padding: 6px 0;
+}
+.rating h3 {
+  margin: 0 0 5px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.rating ol {
+  display: grid;
+  gap: 5px;
+  margin: 0 0 6px;
+  padding-left: 18px;
+  font-size: 13px;
+}
+.rating ol small {
+  display: block;
+}
+.scores {
+  align-self: start;
+  font-size: 13px;
+}
+.scores th,
+.scores td {
+  padding: 6px 14px 6px 0;
+  font: inherit;
+  text-align: left;
+  vertical-align: top;
+  color: var(--sub);
+}
+.scores tr > :last-child {
+  padding-right: 0;
+}
+.scores tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.scores thead {
+  position: static;
+  background: none;
+}
+.scores thead th {
+  padding-top: 0;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.scores tbody th {
+  width: 46%;
+  background: none;
+}
+.scores tbody th small {
+  display: block;
+  float: none;
+}
+.scores th b {
+  margin-right: 6px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.scores td {
+  width: 13.5%;
+}
+.scores .own > * {
+  font-weight: 650;
+  color: var(--text);
+}
+.level {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.level i {
+  display: block;
+  width: auto;
+  height: 6px;
+  margin: 3px 0 0;
+  background: none;
+  border-left: 1px solid var(--outline);
+}
+.level i span {
+  display: block;
+  height: 100%;
+  border-radius: 0 3px 3px 0;
+  background: color-mix(in srgb, var(--muted) 60%, var(--panel));
+  transition: width 0.4s;
+}
+.own .level i span,
+.hero .level i span {
+  background: var(--accent2);
+}
+.repositories .stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.repositories .stars svg.lucide {
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+}
+.repositories th,
+.repositories td {
+  padding: 9px 14px 9px 0;
+  font: inherit;
+  text-align: left;
+  vertical-align: top;
+}
+.repositories thead {
+  background: var(--bg);
+}
+.repositories tbody th {
+  width: 54%;
+  background: none;
+}
+.repositories tbody th small {
+  display: block;
+  float: none;
+}
+.repositories td:last-child {
+  width: 90px;
+}
+.repositories tr[aria-current] {
+  background: var(--selected);
+}
+.pick,
+.repositories td .pick {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+}
+.pick:hover {
+  text-decoration: underline;
+}
+.repositories th .pick {
+  font-weight: 620;
+}
+/* The panel for details is narrow, so each name goes above its rates. */
+.inspector .scores,
+.inspector .scores :is(thead, tbody) {
+  display: block;
+}
+.inspector .scores tr {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.inspector .scores :is(th, td) {
+  width: auto;
+  padding: 0;
+  border: 0;
+}
+.inspector .scores tbody th {
+  grid-column: 1 / -1;
+}
+.inspector .scores th b {
+  display: inline;
+}
+.inspector .scores thead th {
+  font-size: 11px;
+}
+.inspector .scores thead th:first-child {
+  display: none;
+}
+.inspector .scores tr:last-child {
+  border-bottom: 0;
+}
+.rating .foot,
+.rating .foot small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 7px;
+}
+.rating .foot {
+  justify-content: space-between;
+}
+.rating .unfold {
+  min-height: 28px;
+  margin-left: -8px;
+  padding: 2px 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.rating .unfold svg.lucide {
+  width: 15px;
+}
+.comparison {
+  margin-top: 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.comparison table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.comparison th,
+.comparison td {
+  padding: 7px 10px 7px 0;
+  font: inherit;
+  text-align: left;
+  vertical-align: top;
+}
+.comparison tr:last-child > * {
+  border-bottom: 0;
+}
+.comparison thead {
+  position: static;
+  background: none;
+}
+.comparison thead th {
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.comparison tbody th {
+  width: 44%;
+  font-weight: 500;
+  background: none;
+  color: var(--text);
+}
+.comparison td button {
+  padding: 2px 8px;
+  font: inherit;
+}
+.comparison .aspect th {
+  padding-top: 14px;
+  font-weight: 650;
+}
+.comparison .aspect small {
+  display: inline;
+  margin-left: 6px;
+}
+.comparison th small {
+  display: block;
+  float: none;
+}
+.comparison .node-link {
+  width: auto;
+  max-width: 100%;
+  min-height: 26px;
+  margin-left: -8px;
+  padding: 1px 8px;
+}
+.comparison .copy-link > span {
+  white-space: normal;
+}
+.comparison .copy-link {
+  margin-top: -3px;
+}
+.related > h3 + .reasons {
+  margin-top: 7px;
+}
+.reasons[data-good] li {
+  border-color: var(--mint);
+}
+.reasons small {
+  display: block;
+}
+.answer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.answer svg.lucide {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.answer[data-does='yes'] svg.lucide {
+  color: var(--mint);
+}
+.answer[data-does='partly'] svg.lucide {
+  color: var(--route-amber);
+}
+@container ratings (max-width: 820px) {
+  .rating .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

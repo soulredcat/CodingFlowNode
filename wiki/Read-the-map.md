@@ -10,7 +10,7 @@
 | **Map**, center | See the focus and everything connected to it. |
 | **Symbol details**, right | Read the summary, signature and location, and list callers and calls. |
 
-The tabs at the top switch between four views of the same project: **Nodes** is this map, [Structure](#structure-of-folders-and-files) shows folders and files, and **Todo** and **Project** show [the work of your agents](Work-with-agents.md).
+The tabs at the top switch between five views of the same project: **Nodes** is this map, [Structure](#structure-of-folders-and-files) shows folders and files, **Todo** and **Project** show [the work of your agents](Work-with-agents.md), and **Ratings** compares [each part with the best similar repositories](Rate-the-parts.md).
 
 The two panel buttons next to **Map | Full map | Table** and **Filters** hide and show the side panels. The sun or moon at the top right switches between the dark and light theme.
 

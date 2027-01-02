@@ -1,6 +1,6 @@
-import { FolderTree, Gauge, ListChecks, Workflow, type LucideIcon } from 'lucide-react'
+import { FolderTree, Gauge, ListChecks, Star, Workflow, type LucideIcon } from 'lucide-react'
 import type { MapState } from '../../domain/useMap'
-import type { Page } from '../../domain/work'
+import { isApart, type Page } from '../../domain/work'
 
 // The tabs of the app. Each one keeps its place while another one is open.
 export function Modes({ m }: { m: MapState }) {
@@ -18,12 +18,14 @@ export function Modes({ m }: { m: MapState }) {
       {count > 0 && <b>{count}</b>}
     </button>
   )
-  const inProject = !!page && page !== 'structure' && page !== 'todo'
+  const inProject = !!page && !isApart(page)
+  const isRating = page === 'ratings' || page === 'references'
   return (
     <div className="toggle modes" role="group" aria-label="Mode">
       {tab('Nodes', 'Explore the code map', Workflow, '', !page)}
       {tab('Structure', 'Folders and files, and what is inside', FolderTree, 'structure', page === 'structure')}
       {tab('Todo', 'Phases, tasks and why they are open', ListChecks, 'todo', page === 'todo', active)}
+      {tab('Ratings', 'Each part next to the three best similar repositories', Star, 'ratings', isRating)}
       {tab('Project', 'Goals, rules, decisions and agents', Gauge, m.lastPage, inProject)}
     </div>
   )

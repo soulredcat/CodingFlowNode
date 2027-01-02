@@ -29,6 +29,7 @@ import { ProjectView } from './project/ProjectView'
 import { Modes } from './shell/Modes'
 import { Structure } from './structure/Structure'
 import { Todo } from './todo/Todo'
+import { Ratings } from './ratings/Ratings'
 
 type Props = {
   session: Session
@@ -77,7 +78,7 @@ export default function Workspace({ session, source, project, theme, open, close
         <div className="spacer" />
         <button className="searchbar" title="Search" onClick={() => m.setOverlay('search')}>
           <Search />
-          <span>Search symbols or commands</span>
+          <span>Symbols and commands</span>
           <kbd>Ctrl K</kbd>
         </button>
         <div className="spacer" />
@@ -105,6 +106,8 @@ export default function Workspace({ session, source, project, theme, open, close
         <Structure m={m} />
       ) : view.page === 'todo' ? (
         <Todo m={m} open={open} fail={fail} />
+      ) : view.page === 'ratings' || view.page === 'references' ? (
+        <Ratings m={m} open={open} fail={fail} />
       ) : view.page ? (
         <ProjectView m={m} open={open} fail={fail} />
       ) : (

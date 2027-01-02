@@ -40,7 +40,7 @@ function isOwned(part, entry, fields) {
 function guardProposal(project, { part, entry, change, before, removes, rule, text, status, answer }) {
   if (status || answer) throw Error('Only the owner decides about a proposal.')
   if (!text) throw Error('Say in text why the owner should accept it.')
-  if (['agents', 'sessions', 'proposals', 'evidence'].includes(part ?? ''))
+  if (['agents', 'sessions', 'proposals', 'evidence', 'ratings', 'references'].includes(part ?? ''))
     throw Error(`Nobody changes ${part} with a proposal.`)
   if (!Object.hasOwn(sections, part ?? '') || !project.get(part, entry))
     throw Error(`part and entry have to name what should change, but ${part} has no "${entry}".`)
@@ -66,6 +66,7 @@ export function guard(project, { part, id, fields }) {
   plain(fields)
   if (['agents', 'sessions'].includes(part))
     throw Error(`The tools fill in ${part}. Use project_start and project_end.`)
+  if (['ratings', 'references'].includes(part)) throw Error('Use rate to compare with the best repositories.')
   if (part === 'nodes' && !id) throw Error('Use the ID of the symbol in the code map as id.')
   if (part === 'discussions' && ('messages' in fields || 'outcome' in fields || 'status' in fields))
     throw Error('Use discuss to answer or to settle a discussion.')

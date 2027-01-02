@@ -27,6 +27,7 @@ CodingFlowNode shows code as a map. Every box is a symbol, such as a function, a
 | Let an AI agent read the map | [Connect an agent](Connect-an-agent.md) |
 | Plan a project and see what several coding agents do | [Work with agents](Work-with-agents.md) |
 | Say what agents may do and what they must not touch | [Limits for agents](Limits-for-agents.md) |
+| See how good each part is next to the best similar repositories | [Rate the parts](Rate-the-parts.md) |
 | See which results count, and decide what agents may not | [Check the work](Check-the-work.md) |
 | See what is left to do, and why it is not finished | [The todo list](Work-with-agents.md#the-todo-list) |
 | Fix a problem or look up a shortcut | [Troubleshooting](Troubleshooting.md) |

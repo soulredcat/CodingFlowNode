@@ -23,10 +23,11 @@ import { save } from './save.mjs'
 import { nameOf, sections } from './schema.mjs'
 import { Store, put, remove, verify } from './store.mjs'
 import { treeOf } from './tree.mjs'
+import { askFor, prune, rate } from '../ratings/rate.mjs'
 
 const MOST = 500
 
-export function open(path, name, readMap, command = 'cfn-mcp') {
+export function open(path, name, readMap, command = 'cfn-mcp', missing = async () => []) {
   const store = new Store(path)
   const me = new Agent(store, name)
 
@@ -155,6 +156,7 @@ export function open(path, name, readMap, command = 'cfn-mcp') {
         me.unchanged(project, part, id)
         remove(data, part, id)
         if (part === 'roadmap' || part === 'gates') guardGates(project, view(data))
+        if (part === 'ratings') prune(data)
         return { removed: id }
       })
     },
@@ -206,7 +208,11 @@ export function open(path, name, readMap, command = 'cfn-mcp') {
       )
       return {
         claimed: task,
-        next: 'Work within what follows and within the fixed rules of project_start. Report steps, evidence and notes with task_report.',
+        next:
+          'Work within what follows and within the fixed rules of project_start. Report steps, evidence and notes with task_report.' +
+          (rest.ratings
+            ? ' See in ratings how the best similar repositories solve this, write your own code, compare it with them, and update the checks with rate before you report the task as done.'
+            : ''),
         ...(broken.length > 0 && { broken_already: broken.map(({ id, text }) => `${id}: ${text}`) }),
         ...rest,
       }
@@ -261,8 +267,10 @@ export function open(path, name, readMap, command = 'cfn-mcp') {
         const gates = phase
           ? gatesAfter(after, phase).filter((gate) => stateOf(after, gate, { phase }) !== 'passed')
           : []
+        const compare = askFor(after, latest)
         return {
           task: short(latest),
+          ...(compare && { compare }),
           ...(unchecked && { architecture: unchecked }),
           ...(status !== 'done' && { missing: missingFor(after, latest) }),
           now_ready: readyTasks(after)
@@ -290,6 +298,8 @@ export function open(path, name, readMap, command = 'cfn-mcp') {
         return { discussion: { ...entry, messages: messages.length }, ...rest, next: nextStep(view(data), me.id) }
       })
     },
+
+    rate: (given) => rate({ change, read, view, me, missing }, given),
 
     async project_check() {
       const checked = await look()

@@ -8,6 +8,7 @@ import {
   Flag,
   FilePen,
   FlaskConical,
+  FolderGit2,
   Gavel,
   History,
   Info,
@@ -18,11 +19,13 @@ import {
   MessagesSquare,
   NotebookPen,
   ShieldCheck,
+  Star,
   User,
   type LucideIcon,
 } from 'lucide-react'
 import { trustOf } from '../../../desktop/bridge/project/proof.mjs'
 import { nameOf, OWNER } from '../../../desktop/bridge/project/schema.mjs'
+import { changedBy, rateOf } from '../../../desktop/bridge/ratings/score.mjs'
 import { presenceOf, phaseState } from '../../../desktop/bridge/project/rules.mjs'
 import type { MapState } from '../../domain/useMap'
 import { ago, keyOf, type Entry, type Project, type Section } from '../../domain/work'
@@ -39,6 +42,8 @@ export const icons: Record<Section, LucideIcon> = {
   rules: Gavel,
   architecture: Landmark,
   nodes: Boxes,
+  ratings: Star,
+  references: FolderGit2,
   proposals: FilePen,
   decisions: BookOpen,
   discussions: MessagesSquare,
@@ -60,6 +65,8 @@ export const titles: Record<Section, string> = {
   rules: 'Rules',
   architecture: 'Architecture',
   nodes: 'Nodes',
+  ratings: 'Ratings',
+  references: 'References',
   proposals: 'Proposals',
   decisions: 'Decisions',
   discussions: 'Discussions',
@@ -107,6 +114,7 @@ const tones: Record<string, string> = {
   Quiet: 'amber',
   Kept: 'mint',
   Broken: 'rose',
+  'Out of date': 'amber',
   'Gate closed': 'amber',
   'Did not work': 'rose',
   Settled: 'mint',
@@ -121,6 +129,7 @@ const words: Record<string, string> = {
   doing: 'In progress',
   review: 'In review',
   gate: 'Gate closed',
+  outdated: 'Out of date',
   debt: 'Technical debt',
   missing: 'Not on the map',
   unknown: 'Not checked',
@@ -160,6 +169,8 @@ export function stateOf(m: MapState, project: Project, section: Section, entry: 
       return entry.applies === 'phase' ? 'for a phase' : 'for a task'
     case 'architecture':
       return entry.from && entry.to ? (m.work.boundaries.get(entry.id)?.state ?? 'unknown') : undefined
+    case 'ratings':
+      return changedBy(project, entry).length ? 'outdated' : rateOf(project, entry).score?.rate.toFixed(1)
     case 'nodes':
       return m.work.symbols.get(entry.id)?.missing ? 'missing' : undefined
     default:

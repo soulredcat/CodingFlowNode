@@ -7,6 +7,7 @@ import { proof } from '../../domain/model'
 import type { MapState } from '../../domain/useMap'
 import { ago, keyOf, namedBy, parts, splitKey, type Entry, type Project, type Section } from '../../domain/work'
 import { RuleMeaning } from './Charter'
+import { Rating } from '../ratings/Rating'
 import { Named } from './Direction'
 import { Thread } from './Thread'
 import { EvidenceSource, GateProof, isOwner, Proposal, TaskProof, Unsealed } from './Trust'
@@ -49,9 +50,11 @@ export function Details({ m, project, scoped, now }: PanelProps) {
 }
 
 function Latest({ m, project, scoped, now }: PanelProps) {
+  // Repositories come along with each rating, three at a time, and would hide everything else.
   const all = parts
+    .filter((section) => !['agents', 'references'].includes(section))
     .flatMap((section) => scoped.list(section).map((entry) => ({ section, entry })))
-    .filter(({ section, entry }) => entry.updated_at && section !== 'agents')
+    .filter(({ entry }) => entry.updated_at)
     .sort((a, b) => Date.parse(b.entry.updated_at!) - Date.parse(a.entry.updated_at!))
   if (!all.length) return <p className="none">Changes by your agents show up here.</p>
   return (
@@ -99,6 +102,11 @@ const labels: Record<string, string> = {
   replaces: 'Replaces',
   tasks: 'Tasks',
   issues: 'Issues',
+  technology: 'Technology',
+  references: 'Compared with',
+  link: 'Repository',
+  version: 'Version',
+  stars: 'Stars',
 }
 // What the panel shows in its own way.
 const apart = ['title', 'text', 'from', 'to', 'reason', 'outcome', 'messages']
@@ -130,6 +138,7 @@ function Whole({ m, project, section, entry, now }: Props & { section: Section; 
       {section === 'gates' && <GateProof entry={entry} />}
       {section === 'rules' && <RuleMeaning entry={entry} />}
       {section === 'proposals' && <Proposal m={m} project={project} entry={entry} now={now} />}
+      {section === 'ratings' && <Rating project={project} rating={entry} />}
       {section === 'nodes' && <NodeLink m={m} id={entry.id} />}
       {section === 'tasks' && <TaskState m={m} project={project} task={entry} now={now} />}
       {section === 'roadmap' && <PhaseState m={m} project={project} phase={entry} now={now} />}
@@ -180,7 +189,11 @@ function Whole({ m, project, section, entry, now }: Props & { section: Section; 
         }
         return (
           <Block key={key} title={title}>
-            {['check', 'ref'].includes(key) ? <code>{values[0]}</code> : <p className="prose">{values[0]}</p>}
+            {['check', 'ref', 'link', 'version'].includes(key) ? (
+              <code>{values[0]}</code>
+            ) : (
+              <p className="prose">{values[0]}</p>
+            )}
           </Block>
         )
       })}

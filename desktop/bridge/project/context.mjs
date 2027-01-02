@@ -6,6 +6,7 @@ import { currentPhase, gapsOf, nextStep } from './direction.mjs'
 import { proofFor, stateOf, trustOf } from './proof.mjs'
 import { reasonsFor } from './reasons.mjs'
 import * as rules from './rules.mjs'
+import { inShort, lessonsFor } from '../ratings/rate.mjs'
 
 // An answer has to leave an agent room to think.
 const ROOM = 24000
@@ -44,7 +45,7 @@ const newest = (entries) => entries.toReversed()
 // A permission that the owner has not confirmed is none yet.
 const rule = (entry) => ({ ...short(entry), ...(!isGranted(entry) && { waits_for_owner: true }) })
 
-const NEWS = ['sessions', 'agents', 'evidence']
+const NEWS = ['sessions', 'agents', 'evidence', 'references']
 // What an agent needs to know before it picks its work.
 export function briefing(p, me, attention = rules.problemsOf(p)) {
   const tasks = p.list('tasks')
@@ -76,7 +77,7 @@ export function briefing(p, me, attention = rules.problemsOf(p)) {
   const { phases } = treeOf(p)
   const path = around(phases, currentPhase(p)?.id).map((phase) => phase.id)
   const near = phases.order.filter(({ id, parent }) => !phases.places.get(id)?.depth || path.includes(parent))
-  const told = fit(answer, {
+  const parts = {
     yours: tasks
       .filter((task) => task.agent === me.id && task.status !== 'done')
       .map((task) => ({
@@ -107,6 +108,7 @@ export function briefing(p, me, attention = rules.problemsOf(p)) {
       }),
     })),
     attention: attention.slice(0, 20),
+    ratings: inShort(p),
     working: tasks.filter((task) => task.status === 'doing').map((task) => ({ ...brief(task), ...holder(task) })),
     ready: rules
       .readyTasks(p)
@@ -125,7 +127,9 @@ export function briefing(p, me, attention = rules.problemsOf(p)) {
       .map(({ stopped, answers, size, ...session }) => short(session)),
     gaps: gapsOf(p).slice(0, 10),
     info: p.list('info').map(short),
-  })
+  }
+  // Only the weakest ratings. The tool rate lists them all.
+  const told = fit(answer, parts, { ratings: 5 })
   remember(p, told, me.given)
   return told
 }
@@ -214,6 +218,8 @@ export function context(p, { task, nodes = [] }, map = {}, command = 'cfn-mcp', 
           ...(proofFor(gate) === 'run' && { run: `${command} --check ${gate.id} --task ${task.id}` }),
         }))
       : [],
+    // What the best similar repositories do better here, with the places to learn from.
+    ratings: lessonsFor(p, place),
     outer_phases: outer.map(brief),
     goals: chain('goals', goalOf(p, phase?.id)).map(short),
     limits: p.list('limits').map(brief),

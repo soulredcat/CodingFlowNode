@@ -14,7 +14,7 @@ import { routeColors, type ColorMode, type Route } from './routes'
 import { remainders, unpack } from './full'
 import { flowOf } from '../../desktop/bridge/map/flow.mjs'
 import { waysBack, type Upstream } from './impact'
-import { keyOf, useWork, type Page, type Section } from './work'
+import { isApart, keyOf, useWork, type Page, type Section } from './work'
 
 export function usePage(source: Source, query?: Query) {
   const key = JSON.stringify(query)
@@ -181,9 +181,7 @@ export function useMap(session: Session, source: Source, file?: ProjectSource) {
   const lost = useRepair({ source, view, graph, symbol, pinned, setPinned, update, showProject })
   // The project mode opens where it was left.
   const lastPage =
-    history.views
-      .slice(0, history.position + 1)
-      .findLast(({ page }) => page && !['structure', 'todo'].includes(page))?.page ?? 'overview'
+    history.views.slice(0, history.position + 1).findLast(({ page }) => page && !isApart(page))?.page ?? 'overview'
   const openEntry = (section: Section, id: string, stay = false) => {
     update({ page: stay ? view.page : section, entry: keyOf(section, id) }, stay && !!view.page)
     showInspector(true)

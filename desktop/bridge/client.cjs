@@ -97,7 +97,8 @@ async function projectTools() {
     // How an agent starts this program from its own shell.
     const own = [...(isProgram(process.argv[1]) ? [] : ['node']), process.argv[1]]
     const command = [...own, args[0]].map((part) => (/^[\w./-]+$/.test(part) ? part : JSON.stringify(part)))
-    project = { ...open(args[0], name, (ids) => readMap(ids).catch(() => ({})), command.join(' ')), tools }
+    const near = (ids) => readMap(ids).catch(() => ({}))
+    project = { ...open(args[0], name, near, command.join(' '), missingOn), tools }
   }
   return project
 }
@@ -144,6 +145,19 @@ async function readMap(ids) {
     if (whole) return found
   }
   return {}
+}
+
+// Which of these symbols the map does not have. Without a map nobody can tell.
+async function missingOn(ids) {
+  try {
+    const { handle } = await ask('map_status', {})
+    const missing = []
+    for (const id of handle ? new Set(ids) : [])
+      if ((await ask('symbol_detail', { handle, id })).error?.startsWith('No symbol')) missing.push(id)
+    return missing
+  } catch {
+    return []
+  }
 }
 
 // Nobody gets an answer from a copy that somebody changed. The first time, the plan keeps a record of it.

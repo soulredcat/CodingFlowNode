@@ -7,6 +7,8 @@ import { unavailable, type ProjectSource, type Relation, type Source } from './m
 export type { Entry, Project, Section }
 // The tabs beside the map, and the pages of the project tab.
 export type Page = '' | 'structure' | 'todo' | 'overview' | Section
+// Pages with a tab of their own.
+export const isApart = (page: Page) => ['structure', 'todo', 'ratings', 'references'].includes(page)
 export const parts = Object.keys(sections) as Section[]
 export const keyOf = (section: Section, id: string) => section + ' ' + id
 export const splitKey = (key: string) => {

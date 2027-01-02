@@ -16,19 +16,21 @@ See how the parts of a codebase connect. CodingFlowNode opens a map of your code
 - **Keep the architecture.** Say which part must not use another. An agent cannot finish work that adds a link across this boundary.
 - **Do nothing twice.** Duplicates are refused, failed attempts are remembered, and the next session starts where the last one stopped. The overview shows measured results.
 - **Set limits.** Every agent gets the same fixed list of what it may do, has to ask about and must never do. No agent changes CodingFlowNode itself, and the tools stop when somebody does. Close parts of your code to agents, or open them for one task at a time.
+- **See how good it is.** Agents compare each part with the three best repositories that do the same job. You see what these are built with, a rate from 1 to 10 and what they do better.
 - **Know why something is open.** Phases, sub-phases and subtasks go as deep as you need. Each one says what it waits for, and agents discuss blockers until there is an outcome.
 - **Work offline.** The app only reads the map file. It does not need the source code, a server or a network connection.
 - **Open large projects.** A `.cfn` map is one portable file. A synthetic map with one million symbols and ten million links has been opened locally. Packing, checking and reading use every processor core.
 
 CodingFlowNode does not analyze source code itself. A script, an indexer or a coding agent writes the map, and [Create a map](wiki/Create-a-map.md) explains the format.
 
-## Four views of one project
+## Five views of one project
 
 | Tab | What it shows |
 |---|---|
 | **Nodes** | The code: what calls what, as a focused map, a full map or a table |
 | **Structure** | Folders and files as a tree of boxes, with everything they hold |
 | **Todo** | Phases, sub-phases and tasks, what is below each one and why it is not finished |
+| **Ratings** | How ready, mature and advanced each part is, next to the three best similar repositories |
 | **Project** | Goals, next step, progress, rules, decisions, and which agent does what |
 
 They are linked, so a task leads to its code and back.
@@ -97,6 +99,7 @@ Start with [the wiki](wiki/Home.md).
 | [Connect an agent](wiki/Connect-an-agent.md) | Read-only access for a local AI agent |
 | [Work with agents](wiki/Work-with-agents.md) | Goals, tasks, gates and memory that several coding agents share |
 | [Limits for agents](wiki/Limits-for-agents.md) | What agents may do, have to ask about and must never touch |
+| [Rate the parts](wiki/Rate-the-parts.md) | How each part does next to the best similar repositories |
 | [Check the work](wiki/Check-the-work.md) | Which results count, and what only you decide |
 | [Troubleshooting](wiki/Troubleshooting.md) | Messages, limits and shortcuts |
 

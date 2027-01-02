@@ -20,7 +20,7 @@ ${charterText()}`
 // Paths can hold spaces.
 const quote = (word: string) => (/^[\w@%+=:,./-]+$/.test(word) ? word : "'" + word.replaceAll("'", "'\\''") + "'")
 
-function Snippet({ title, text, fail }: { title: string; text: string; fail: (e: unknown) => void }) {
+export function Snippet({ title, text, fail }: { title: string; text: string; fail: (e: unknown) => void }) {
   const [copied, setCopied] = useState(false)
   return (
     <div className="snippet">

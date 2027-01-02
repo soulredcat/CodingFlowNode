@@ -2,7 +2,16 @@ import { sections } from './schema.mjs'
 /** @typedef {import('./schema.mjs').Entry} Entry */
 
 // Parts whose entries stay as they were written.
-export const sealed = ['rules', 'gates', 'limits', 'architecture', 'evidence', 'proposals']
+export const sealed = [
+  'rules',
+  'gates',
+  'limits',
+  'architecture',
+  'evidence',
+  'proposals',
+  'ratings',
+  'references',
+]
 
 // A short print of a text. It is no secret, and it does not stop a program that wants to deceive.
 /** @param {string} text */

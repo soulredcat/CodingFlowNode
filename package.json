@@ -55,6 +55,10 @@
         "to": "bin/project"
       },
       {
+        "from": "desktop/bridge/ratings",
+        "to": "bin/ratings"
+      },
+      {
         "from": "LICENSE",
         "to": "LICENSE"
       },
